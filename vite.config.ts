@@ -6,7 +6,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     outDir: 'dist',
-    sourcemap: true,
+    // No sourcemaps in production: they would be copied into the APK (~12 MB).
+    sourcemap: false,
     // Phaser alone is ~1.5 MB minified; that is expected for a game bundle.
     chunkSizeWarningLimit: 2500,
   },

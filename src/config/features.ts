@@ -11,5 +11,5 @@ function readAuthBackend(value: string | undefined): AuthBackend {
 
 export const features = {
   /** Phase 1 = 'local' (guest profile). 'supabase' is enabled in milestone 9. */
-  authBackend: readAuthBackend(import.meta.env.VITE_AUTH_BACKEND as string | undefined),
+  authBackend: readAuthBackend(import.meta.env.VITE_AUTH_BACKEND),
 } as const;
