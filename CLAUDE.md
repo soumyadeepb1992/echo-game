@@ -30,7 +30,10 @@ Decisions log) whenever a design decision changes.
 - Node 22.11 is below Vite 8's floor (22.12), so npm skips rolldown's Windows binary. After a fresh local
   `npm install`, run `npm install --no-save --force @rolldown/binding-win32-x64-msvc@<version in lockfile>`
   (project-local, does not touch the lockfile). CI uses Node 24 and doesn't need this.
-- Capacitor 9's CLI needs Node 24, so `cap add/sync` only runs in CI (see `bootstrap-android.yml`).
+- Capacitor 9's CLI needs Node 24, so `cap sync` only runs in CI. `android/` was generated once by a
+  bootstrap workflow (since removed) and is committed; edit it directly. Files marked "DO NOT EDIT"
+  (`capacitor.build.gradle`, `capacitor.settings.gradle`) are rewritten by `cap sync`; commit any change CI's
+  sync would make (add a plugin locally with npm, then mirror the generated lines).
 - Read CI results yourself with `gh run list` / `gh run view --log-failed`; don't ask the developer to paste
   logs unless `gh` fails.
 
@@ -67,8 +70,14 @@ Decisions log) whenever a design decision changes.
 ## How CI works
 
 - `.github/workflows/ci.yml`: every push (all branches, not tags) and pull request: install → lint →
-  type-check → format check → tests → web build → (from M1) `cap sync android` → Gradle debug APK, uploaded
-  as an artifact.
+  type-check → format check → tests → web build → `cap sync android` → Gradle `assembleDebug`. The APK is
+  uploaded **unzipped** as artifact `echo-debug-<run>.apk`. Debug signing uses secret
+  `ANDROID_DEBUG_KEYSTORE_BASE64` when present (stable key) and the runner's throwaway key otherwise.
+- The `debug-latest` job (push to `main` only) creates the `debug-latest` pre-release **once**, then only
+  replaces `echo-debug.apk` (`gh release upload --clobber`) and the notes. Never delete, recreate or move its
+  tag, and never touch `v*` releases from it. Phone download link:
+  `https://github.com/soumyadeepb1992/echo-game/releases/download/debug-latest/echo-debug.apk`.
+- `.github/workflows/pages.yml`: web build → GitHub Pages (`https://soumyadeepb1992.github.io/echo-game/`).
 - Workflows use `permissions: contents: read` unless they need more. **Never use `pull_request_target`.**
   Anything that needs secrets must not run for pull requests from forks; signed release builds run only on
   version tags pushed by the developer.

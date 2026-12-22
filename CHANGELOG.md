@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 1: Android pipeline
+
+#### Added
+
+- Capacitor 9 Android project (`android/`, generated in CI by a one-time bootstrap workflow): compile/target
+  SDK 37, min SDK 26, Android Gradle Plugin 9.4.1, Gradle 9.8.2, Java 21. Plugins: app, haptics, preferences,
+  splash screen, status bar, keep awake.
+- Debug builds: `com.soumyadeepb1992.echo.debug`, named "Echo Dev", signed with a stable debug key (repository
+  secret) so updates install in place; version `0.1.0-dev.<run>`.
+- CI builds the debug APK on every push and pull request and uploads it unzipped; pushes to `main` refresh the
+  **debug-latest** pre-release. GitHub Pages web preview.
+- Portrait lock, 120 Hz request, true-black launch screen and window, Echo adaptive icon (with monochrome layer).
+- Diagnostics scene: FPS, display refresh rate, pixel ratio, safe-area insets, tap/hold pings with haptics,
+  back-button exit dialog, pause on background and resume into a pause menu.
+
 ### Milestone 0: project setup
 
 #### Added

@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
      * Galaxy S25 Ultra). Without this, some devices keep WebView apps at 60 Hz. The game can still cap
      * itself at 60 fps from its settings.
      */
+    @SuppressWarnings("deprecation") // getDefaultDisplay() is only used below Android 11.
     private void requestHighestRefreshRate() {
         Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
             ? getDisplay()
