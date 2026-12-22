@@ -52,6 +52,9 @@ Decisions log) whenever a design decision changes.
   behind `VITE_AUTH_BACKEND` without rewrites.
 - `src/levels/`: level JSON + bot routes. **Every level ships with a bot route that a test plays to
   completion**, and every level has a `twist`. Daily Dive levels are generated with their own bot route.
+  Tile legend and fields: top of `src/sim/level.ts`. Every level has 3 fireflies, passes `validateLevel`
+  and its bot route on several seeds (`tests/sim/levels.test.ts`); add a "twist matters" case there (the
+  route without the key move gets caught). The capture shots name levels with `level=N` (1-based).
 - High-DPI: Phaser 4 has no `resolution`; the canvas is sized in device pixels with `Scale.FIT` and scenes
   zoom their camera by `registry.get('renderScale')` (see `src/game/viewport.ts`).
 - Strings shown to players go through a lookup (structure for localisation) from milestone 6 on.

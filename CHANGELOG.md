@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 4: creatures, objects and the Caves (levels 1–5)
+
+#### Added
+
+- **Five levels** (zone 1, "The Caves"): *First Ping*, *Soft Steps*, *The Listener*, *Stone's Throw*,
+  *Two Hunters*. Each has a one-line hint at the start, three hidden fireflies, and a bot route that a test
+  plays to the exit on several seeds. Tests also prove each level's twist matters: the same route without
+  sneaking or without the stones gets caught.
+- **First launch goes straight into level 1**; later launches continue the level you last played.
+  Escaping unlocks the next level (**Next level** on the result screen); **Choose level** in the pause menu.
+- **All four creatures** (spec 4): the **Sleeper** (breathes in its sleep, wakes at a noise and rushes
+  faster than you can run, searches, then sleeps where it stands), the **Stalker** (follows your footstep
+  trail; stones don't fool it; sneak to lose it), the **Mimic** (fake pings that light walls in the wrong
+  place and the exit's bell, until a real ping exposes it), and the Listener. Each has its own silhouette
+  and footstep sound.
+- **All objects** (spec 5): glow moss (always lit), water (loud splashes), **echo stones** (pick up, then
+  tap the stone button to throw ahead or drag from it to aim; the landing clacks, lures creatures and
+  lights the walls nearby), levers and doors, keys and locked doors, hiding alcoves (stand still inside
+  and nothing can catch you; footsteps are silent), crystal walls (pulses bounce once: see round
+  corners), a rising flood, fireflies (they hum when you are near), checkpoint beacons (restart there,
+  with what you carried there), and the exit's soft bell every few seconds.
+- New sounds for all of the above, each checked on a phone speaker by the CI level check.
+- Level format: new tiles and items, `levers`, `flood`, `startStones`, `hint`; the validator checks
+  that the exit, fireflies and checkpoints are reachable, every lever and door is linked, there are
+  enough keys, and ids and twists are unique.
+
+#### Changed
+
+- The milestone 2 test level is now level 3, *The Listener*.
+- Wall memory keys are based on wall positions, so opened doors don't scramble what you remember.
+
 ### Milestone 3: feel pass on the core loop
 
 #### Added

@@ -5,7 +5,7 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 3: the core loop's look, sound and haptics; one test level). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 4: all creatures and objects; the first five levels). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
 
 ## How to play
 
@@ -16,7 +16,9 @@ You are in total darkness. **Reach the warm golden light: that's the exit.**
 | Move | Touch and drag **anywhere**; a joystick appears under your thumb. Push a little to **sneak** (green knob, almost silent), about halfway to **walk** (cyan), all the way to **run** (orange, loud) | WASD / arrows · hold Ctrl to sneak · hold Shift to run |
 | See (ping) | **Tap** the round sonar button at the bottom right: a ring sweeps out and lights up the walls nearby for a moment | Tap Space |
 | Big ping | **Hold** the sonar button: it fills up with small buzzes; release to fire a ping that sees much further, but is much louder | Hold Space |
+| Throw a stone | Once you carry echo stones, a stone button appears left of the sonar button. **Tap** it to throw a stone ahead of you, or **press and drag** from it to aim (further drag = further throw), then let go | F (throws ahead) |
 | Pause | The **II** button at the top right, or your phone's **Back** button | Esc |
+| Choose a level | Pause, then **Choose level** (levels unlock as you escape) | |
 | Sound, music, vibration | Pause, then tap **Sound effects**, **Music** or **Vibration** to switch them on or off (remembered) | |
 
 **Sound:** play with headphones if you can: creatures are heard on the side they are on, and the walls
@@ -31,11 +33,29 @@ Vibrate to hear it).
 - A ping that reaches a creature flashes its **red silhouette** where it was standing. It keeps moving in the dark.
 - When a creature is hunting nearby you'll hear and feel a **heartbeat**, and the screen edges pulse red.
   The faster it beats, the closer it is.
-- If it touches you, you're caught, and you restart from the start in under a second.
+- If it touches you, you're caught, and you restart in under a second (from the last beacon you touched).
+
+**The creatures** (each has its own shape when a ping shows it, and its own footsteps):
+
+- **Listener** (round, with ears): patrols, and walks to wherever it heard a noise.
+- **Sleeper** (a low, spiny hump): lies still and breathes (soft purple ripples). A noise wakes it and it
+  rushes there faster than you can run. **Sneak** past it.
+- **Stalker** (tall and thin): once it hears you it follows your footsteps. Stones don't fool it; sneak for
+  a while to lose it.
+- **Mimic**: sends fake pings that light walls in the wrong place, and chimes like the exit. Ping it to
+  expose it.
+
+**Things in the dark:** green **glow moss** is always lit; **water** splashes loudly even when sneaking;
+**echo stones** make a noise where they land (creatures go to look); **levers** open doors (loudly);
+**keys** open locked doors; in a **hiding alcove**, stand still and nothing can catch you; **crystal
+walls** (violet) bounce your ping round corners; a **flood** rises behind you in some levels; touch a
+**beacon** (teal diamond) to restart there if caught; the **exit** rings a soft bell every few seconds.
 
 **Stars (coming in milestone 6):** escape; collect all 3 fireflies; use par pings or fewer (shown at the top as `PINGS · PAR`).
 
-**Tip for the current test level (The Pillar Hall):** a Listener circles the hall between you and the exit. Ping once at the start to see the cave. Wait at the entrance to the hall and watch its red ripples. When it's on the far side, sneak across.
+**The levels so far (zone 1, the Caves):** 1 *First Ping* (no creatures), 2 *Soft Steps* (Sleepers),
+3 *The Listener*, 4 *Stone's Throw* (lure the guard away), 5 *Two Hunters* (split them up with two
+stones).
 
 ## Play the latest build on your phone
 
