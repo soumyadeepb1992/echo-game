@@ -11,7 +11,7 @@ import type { BotStep } from '../../sim/level';
  * - `seed=x` fixes the seed.
  * - `at=tick:N`, `at=ping:N` (after the N-th ping) or `at=status:caught` picks the moment.
  * - `hold=F` frames to play after the moment (default 0); `freeze` stops the simulation at the
- *   moment while the effects keep playing.
+ *   moment while the effects keep playing; `pause` opens the pause menu at the moment.
  * - The page exposes `window.__echo`; `done` turns true once the picture is ready.
  */
 export interface CaptureState {
@@ -36,6 +36,7 @@ export interface CaptureConfig {
   readonly at: CaptureMoment | null;
   readonly hold: number;
   readonly freeze: boolean;
+  readonly pause: boolean;
 }
 
 /** Ticks simulated per frame while fast-forwarding to the moment. */
@@ -69,6 +70,7 @@ export function readCaptureConfig(): CaptureConfig | null {
     at: parseMoment(q.get('at')),
     hold: Number(q.get('hold') ?? 0),
     freeze: q.has('freeze'),
+    pause: q.has('pause'),
   };
 }
 

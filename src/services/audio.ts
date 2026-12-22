@@ -22,6 +22,10 @@ export class AudioEngine {
   private offline = false;
   private master: GainNode | null = null;
   private sfx: GainNode | null = null;
+  /** Music and ambience bus (the "Music" setting). */
+  private music: GainNode | null = null;
+  private sfxOn = true;
+  private musicOn = true;
   private reverb: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
   private echoDelay: DelayNode | null = null;
@@ -62,6 +66,15 @@ export class AudioEngine {
     this.muted = muted;
     if (this.master && this.ctx)
       this.master.gain.setTargetAtTime(muted ? 0 : 0.9, this.ctx.currentTime, 0.05);
+  }
+
+  /** The player's settings: sound effects and music/ambience, each on or off. */
+  setEnabled(sound: boolean, music: boolean): void {
+    this.sfxOn = sound;
+    this.musicOn = music;
+    const t = this.ctx?.currentTime ?? 0;
+    this.sfx?.gain.setTargetAtTime(sound ? 1 : 0, t, 0.05);
+    this.music?.gain.setTargetAtTime(music ? 1 : 0, t, 0.3);
   }
 
   get isMuted(): boolean {
@@ -106,14 +119,18 @@ export class AudioEngine {
     this.master = master;
 
     this.sfx = ctx.createGain();
+    this.sfx.gain.value = this.sfxOn ? 1 : 0;
     this.sfx.connect(master);
+    this.music = ctx.createGain();
+    this.music.gain.value = this.musicOn ? 1 : 0;
+    this.music.connect(master);
 
     // A cave: long, dark reverb.
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.makeImpulse(2.8, 2.6);
     const reverbOut = ctx.createGain();
     reverbOut.gain.value = 0.55;
-    this.reverb.connect(reverbOut).connect(master);
+    this.reverb.connect(reverbOut).connect(this.sfx);
     this.reverbSend = ctx.createGain();
     this.reverbSend.connect(this.reverb);
 
@@ -127,7 +144,7 @@ export class AudioEngine {
     tone.frequency.value = 2400;
     delay.connect(tone).connect(feedback).connect(delay);
     tone.connect(this.reverbSend);
-    tone.connect(master);
+    tone.connect(this.sfx);
     this.echoDelay = delay;
 
     this.noise = this.makeNoise(1.5);
@@ -175,13 +192,13 @@ export class AudioEngine {
   }
 
   /** A gain → panner chain into the sfx bus (and optionally the reverb). */
-  private out(pan: number, gain: number, reverb = 0): GainNode {
+  private out(pan: number, gain: number, reverb = 0, bus: GainNode | null = this.sfx): GainNode {
     const ctx = this.ctx as Ctx;
     const g = ctx.createGain();
     g.gain.value = gain;
     const p = ctx.createStereoPanner();
     p.pan.value = pan;
-    g.connect(p).connect(this.sfx as GainNode);
+    g.connect(p).connect(bus as GainNode);
     if (reverb > 0) {
       const send = ctx.createGain();
       send.gain.value = reverb;
@@ -257,7 +274,7 @@ export class AudioEngine {
     const ctx = this.ctx as Ctx;
     const bus = ctx.createGain();
     bus.gain.value = 1;
-    bus.connect(this.master as GainNode);
+    bus.connect(this.music as GainNode);
 
     // Hum: detuned saws through a slowly breathing low-pass (harmonics up to ~700 Hz).
     const filter = ctx.createBiquadFilter();
@@ -364,7 +381,7 @@ export class AudioEngine {
     const t = ctx.currentTime;
     const pan = Math.random() * 1.6 - 0.8;
     const f = 900 + Math.random() * 900;
-    const dest = this.out(pan, 0.05 + Math.random() * 0.05, 1.4);
+    const dest = this.out(pan, 0.05 + Math.random() * 0.05, 0, this.music);
     this.tone(dest, 'sine', f, f * 1.9, t, 0.07, 0.7, 0.002);
   }
 

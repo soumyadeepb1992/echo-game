@@ -9,7 +9,7 @@ import {
   listenToLifecycle,
   soundMode,
 } from '../../services/platform';
-import { prefs } from '../../services/prefs';
+import { prefs, updateSettings } from '../../services/prefs';
 import { BotDriver } from '../../sim/bot';
 import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
@@ -290,7 +290,7 @@ export class GameScene extends Phaser.Scene {
   /** Spec 8: respect the phone's Mute mode. Shows a short note when the game is silent. */
   private async checkSoundMode(atStart: boolean): Promise<void> {
     const mode = await soundMode();
-    const muted = !prefs.sound || mode === 'silent';
+    const muted = mode === 'silent';
     audio.setMuted(muted);
     if (atStart && muted && this.soundNote.active)
       this.soundNote.setText('Phone on Mute: no sound');
@@ -482,8 +482,10 @@ export class GameScene extends Phaser.Scene {
   private captureTicks(): number | null {
     const c = this.capture;
     if (!c) return null;
-    if (this.captureMomentAt === null && momentReached(c.at, this.sim))
+    if (this.captureMomentAt === null && momentReached(c.at, this.sim)) {
       this.captureMomentAt = this.captureFrame;
+      if (c.pause) this.openPause();
+    }
     const done =
       this.captureMomentAt !== null && this.captureFrame - this.captureMomentAt >= c.hold;
     publishCaptureState({
@@ -789,9 +791,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openPause(): void {
+    const onOff = (v: boolean): string => (v ? 'On' : 'Off');
+    // Toggling rebuilds the menu so the labels show the new state.
+    const toggle = (change: Parameters<typeof updateSettings>[0]) => () => {
+      updateSettings(change);
+      this.openPause();
+    };
     const buttons: DialogButton[] = [
       { label: 'Resume', action: () => this.resume() },
       { label: 'Restart level', action: () => this.scene.restart() },
+      { label: `Sound effects: ${onOff(prefs.sound)}`, action: toggle({ sound: !prefs.sound }) },
+      { label: `Music: ${onOff(prefs.music)}`, action: toggle({ music: !prefs.music }) },
+      { label: `Vibration: ${onOff(prefs.haptics)}`, action: toggle({ haptics: !prefs.haptics }) },
       { label: 'Diagnostics', action: () => this.scene.start('Diagnostics') },
     ];
     if (isNative()) buttons.push({ label: 'Leave Echo', action: () => exitApp() });

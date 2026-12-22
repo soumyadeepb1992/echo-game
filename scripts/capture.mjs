@@ -20,6 +20,7 @@ const SHOTS = [
   { name: '04-heartbeat', query: 'bot=caught&seed=shot&at=tick:150&hold=60' },
   { name: '05-caught', query: 'bot=caught&seed=shot&at=status:caught&hold=6' },
   { name: '06-escaped', query: 'bot&seed=shot&at=status:escaped&hold=80' },
+  { name: '07-pause-menu', query: 'bot&seed=shot&at=ping:1&hold=30&pause' },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });

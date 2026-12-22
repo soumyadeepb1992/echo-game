@@ -2,13 +2,24 @@ import Phaser from 'phaser';
 import './style.css';
 import { DiagnosticsScene } from './game/scenes/DiagnosticsScene';
 import { GameScene } from './game/scenes/GameScene';
-import { setupSystemBars } from './services/platform';
+import { audio } from './services/audio';
+import { haptics, setupSystemBars } from './services/platform';
+import { loadSettings, onSettingsChange, prefs, type Settings } from './services/prefs';
 import { measureViewport } from './game/viewport';
 
 const parent = document.getElementById('game');
 if (!parent) throw new Error('#game element missing');
 
 setupSystemBars();
+
+// Saved settings first, so the first sound and buzz already respect them.
+await loadSettings();
+const applySettings = (s: Settings): void => {
+  audio.setEnabled(s.sound, s.music);
+  haptics.enabled = s.haptics;
+};
+applySettings(prefs);
+onSettingsChange(applySettings);
 
 const initial = measureViewport(parent);
 
