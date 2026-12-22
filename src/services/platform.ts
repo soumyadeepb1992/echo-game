@@ -110,7 +110,22 @@ export interface DisplayInfo {
   }[];
 }
 
-const DisplayInfoPlugin = registerPlugin<{ get(): Promise<DisplayInfo> }>('DisplayInfo');
+export type SoundMode = 'normal' | 'vibrate' | 'silent';
+
+const DisplayInfoPlugin = registerPlugin<{
+  get(): Promise<DisplayInfo>;
+  soundMode(): Promise<{ mode: SoundMode }>;
+}>('DisplayInfo');
+
+/** The phone's ringer mode ("normal" on the web or if unknown). */
+export async function soundMode(): Promise<SoundMode> {
+  if (!isNative()) return 'normal';
+  try {
+    return (await DisplayInfoPlugin.soundMode()).mode;
+  } catch {
+    return 'normal';
+  }
+}
 
 /** Null on the web or if the native plugin is unavailable. */
 export async function displayInfo(): Promise<DisplayInfo | null> {

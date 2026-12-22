@@ -2,6 +2,7 @@ package com.soumyadeepb1992.echo;
 
 import android.app.Activity;
 import android.content.Context;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.view.Display;
@@ -14,7 +15,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * Reports what the display and system allow (refresh-rate modes, power saving), so the diagnostics
- * overlay and later the settings screen can explain why the game runs at 60 or 120 Hz.
+ * overlay and later the settings screen can explain why the game runs at 60 or 120 Hz, and the
+ * phone's sound mode, so the game can respect Mute (spec 8).
  */
 @CapacitorPlugin(name = "DisplayInfo")
 public class DisplayInfoPlugin extends Plugin {
@@ -50,6 +52,21 @@ public class DisplayInfoPlugin extends Plugin {
         result.put("preferredModeId", activity.getWindow().getAttributes().preferredDisplayModeId);
         PowerManager power = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
         result.put("powerSaveMode", power != null && power.isPowerSaveMode());
+        call.resolve(result);
+    }
+
+    /** "normal", "vibrate" or "silent" (Samsung's Sound / Vibrate / Mute). */
+    @PluginMethod
+    public void soundMode(PluginCall call) {
+        AudioManager audio = (AudioManager) getActivity().getSystemService(Context.AUDIO_SERVICE);
+        String mode = "normal";
+        if (audio != null) {
+            int ringer = audio.getRingerMode();
+            if (ringer == AudioManager.RINGER_MODE_SILENT) mode = "silent";
+            else if (ringer == AudioManager.RINGER_MODE_VIBRATE) mode = "vibrate";
+        }
+        JSObject result = new JSObject();
+        result.put("mode", mode);
         call.resolve(result);
     }
 }
