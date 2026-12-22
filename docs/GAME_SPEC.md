@@ -2,6 +2,8 @@
 
 > Working title: **Echo**. This document is the source of truth for building the game. Read it fully before writing code. Build in the milestones in section 14, commit after each one, and keep this file updated whenever a design decision changes.
 >
+> **Decisions log:** every decision that changed this spec is listed in section 16, newest first.
+>
 > **Name note:** several games on Google Play already use "Echo" in their names. Keep "Echo" as the code name, but choose a distinctive store title before publishing (see section 13.4).
 
 ---
@@ -14,6 +16,15 @@ You wake up in total darkness. You can't see a thing, but every sound you make s
 
 **Genre:** real-time stealth/exploration puzzle. **Session length:** levels take 1–4 minutes. Fully playable offline. Best with headphones, but fully playable without sound (section 9).
 
+### 1.1 Player-experience priorities (these win any trade-off)
+
+1. **The first 60 seconds must hook.** On first launch there are **no menus before play**: the splash fades straight into level 1. The "Play with headphones" note is a 2-second overlay inside level 1, not a screen. The username is chosen **after** level 1 is cleared (section 10). The first ping is the "wow" moment: a choreographed reveal where the ring sweeps out and the cave lights up in neon, with sound and haptics in sync. The first creature encounter happens in **level 2** (the Sleeper), never later than level 3.
+2. **Feel over features.** The ping, the reveal, the heartbeat and the catch must feel amazing, with sound, haptics and visuals designed together. They are polished (milestone 3) **before** content is added, and judged on the real phone.
+3. **A reason to come back every day: the Daily Dive** (section 6.1) ships in v1, with a streak counter.
+4. **Shareable results.** After every level a good-looking **result card** (stars, pings, time, level or daily date) can be shared as an image (section 10).
+5. **No filler levels.** Every level introduces **one surprise or twist**, recorded in its level file (section 6).
+6. **Store-ready from the start.** Milestone 8 produces store screenshots and a short gameplay GIF/video for the README and the Play Store listing (section 13.4).
+
 ---
 
 ## 2. Platform, build & delivery requirements
@@ -24,7 +35,9 @@ You wake up in total darkness. You can't see a thing, but every sound you make s
 | Primary device | Android phones, specifically the **Samsung Galaxy S25 Ultra**: tall ~19.5:9 high-DPI **AMOLED** screen, 120 Hz, punch-hole camera, gesture navigation |
 | Also must work | Mid-range Android phones at a steady 60 fps |
 | Orientation | **Portrait** |
-| Minimum Android version | Whatever the chosen Capacitor version supports; target the **API level Google Play currently requires** for new apps (check at build time, don't guess) |
+| Minimum Android version | **API 26 (Android 8.0)**, Capacitor 9's minimum |
+| Target / compile SDK | **API 37** (Capacitor 9 default). Google Play requires **API 36 or higher** for new apps and updates since 31 Aug 2026 (checked 2026-12-22); re-check before each store release |
+| Application ID | **`com.soumyadeepb1992.echo`** (decided; permanent once published). Debug builds use the suffix `.debug` (`com.soumyadeepb1992.echo.debug`, app name **"Echo Dev"**) so debug and release install side by side |
 
 ### 2.2 Tech stack
 | Item | Choice |
@@ -37,10 +50,13 @@ You wake up in total darkness. You can't see a thing, but every sound you make s
 | Tests | **Vitest** |
 | Lint/format | ESLint + Prettier |
 
+**Pinned versions (checked 2026-12-22):** Phaser 4.3.0 · Vite 8.4.5 · TypeScript 6.0.3 (7.x is not yet supported by typescript-eslint 8.77) · Vitest 5.1.2 · ESLint 10.17 + typescript-eslint 8.77 · Prettier 3.10 · Capacitor 9.2 (CLI needs Node ≥ 24; Android Gradle Plugin 9.4.1, Gradle 9.8.2) · CI: Node 24, Temurin JDK 21.
+
 ### 2.3 "Nothing installed locally" rule (important)
 The developer **does not want Node.js, Java, Android Studio or the Android SDK installed on their PC.** Therefore:
 - **All building, testing and packaging happens in GitHub Actions.** Never tell the developer to run `npm`, `npx`, `gradle` or `keytool` on their machine.
-- If you (Claude Code) run in an environment where Node is available (e.g. a cloud session), you may run lint/tests there for speed, but **CI is the source of truth**.
+- If you (Claude Code) run in an environment where Node is available (e.g. a cloud session), you may run lint/tests there for speed, but **CI is the source of truth**. *Decision 2026-12-22:* the developer's PC already has Node 22, Java 11 and the GitHub CLI; Claude may run **project-local** `npm install`, lint, type-check, tests and the web build there. **No global installs, ever.** Capacitor's CLI needs Node 24, so `cap` commands only run in CI.
+- Signing keys (debug and Play upload) are generated **locally with the existing `keytool`**, with the developer's explicit OK each time, stored **outside the repo**, and given to CI only as repository secrets (section 13.2).
 - If Node is **not** available where you're running: write code carefully, push, and rely on CI results. Keep commits small so failures are easy to find.
 - The Capacitor `android/` project must be **committed to the repo**. If it can't be generated locally, create a one-time workflow, `bootstrap-android.yml` (manual trigger), that runs the Capacitor commands to create `android/` and **opens a pull request** with the generated files. After it's merged, delete or disable that workflow.
 - The developer tests the game by: (a) opening the **web preview** in their phone's browser (section 13.3), and (b) installing the **APK** from GitHub on their S25 Ultra.
@@ -146,7 +162,7 @@ Creatures are **blind**. They react only to noise. Each has a distinct sound and
 
 ## 6. Levels: version 1 content (15 levels, 3 zones)
 
-Levels are **data-driven JSON** (tile grid + entities + creature routes + par pulses + checkpoints). The camera follows the player; levels can be larger than the screen. Write a **level validator** that runs in tests: exit reachable, all fireflies reachable, all links valid, checkpoints on walkable tiles.
+Levels are **data-driven JSON** (tile grid + entities + creature routes + par pulses + checkpoints + a required **`twist`** field: one sentence naming the level's new surprise; the validator rejects levels without one, and no two levels may share a twist). The camera follows the player; levels can be larger than the screen. Write a **level validator** that runs in tests: exit reachable, all fireflies reachable, all links valid, checkpoints on walkable tiles.
 
 **Zone 1: The Caves** (learning)
 1. *First Ping*: no creatures. Learn to ping and navigate.
@@ -171,7 +187,16 @@ Levels are **data-driven JSON** (tile grid + entities + creature routes + par pu
 
 Each level must be playtested in a simple automated way: write a **scripted "bot route"** (sequence of moves and pings) for each level that a test runs through the simulation to confirm the level can be completed. This catches broken levels before they ship.
 
-**Optional after v1:** *Endless Depths* mode: procedurally generated mazes from a seed, with a **daily seed** everyone shares.
+### 6.1 Daily Dive (in v1)
+
+- **One shared, procedurally generated level per day.** The seed is the **UTC date** (`"YYYY-MM-DD"`), so every player gets the same level; the day rolls over at 00:00 UTC (05:30 in India).
+- The generator lives in `src/sim` (pure, seeded RNG) and builds a cave from the zone-1 to zone-3 vocabulary the player has unlocked; it also produces a **bot route** for its own level. A test generates and plays **365 consecutive days** to prove every Daily Dive is completable, valid and inside the target length (1–3 minutes).
+- Each day uses one **daily twist** picked from a pool (e.g. "two Sleepers guard the exit", "no stones", "flooded floor"), shown on the intro card.
+- **Streak counter:** completing the day's dive extends the streak; missing a day resets it to 0. Current and best streaks are shown on the main menu. Same-day replays are allowed and keep the best result, but count once for the streak.
+- Unlocks after level 3 so the first session stays focused.
+- The result card says "Daily Dive · 22 Dec 2026" so shares from the same day are comparable.
+
+**Optional after v1:** *Endless Depths* mode: unlimited procedurally generated mazes from any seed.
 
 ---
 
@@ -226,12 +251,12 @@ Because the game leans on audio, every important sound must also have a **visual
 
 **Screens**
 1. Splash / loading
-2. First launch: "Play with headphones" note, then **choose your username** (guest profile, section 11)
-3. Main menu: Play, Settings, Profile, Credits
+2. First launch: **no menus**. Straight into level 1 with a 2-second "Play with headphones" overlay. After clearing level 1: **choose your username** (guest profile, section 11; skippable, defaulting to a generated name such as `Diver_4821`, changeable in Profile)
+3. Main menu: Play, **Daily Dive** (with streak), Settings, Profile, Credits
 4. Zone map / level select with stars and locks
 5. Level intro card (name, par pings, firefly count)
 6. Pause menu (Resume, Restart, Settings, Quit to Map)
-7. Level complete (stars, pings used, time, Next / Retry / Map)
+7. Level complete: the exit light floods the screen and stars land one by one, then the **result card** (level name or Daily Dive date, stars, pings vs par, time, fireflies, a small neon render of the revealed cave, username, game logo). Buttons: Next / Retry / Map / **Share**. Share renders the card to a PNG (1080×1350, portrait) and opens the Android share sheet (`@capacitor/share` + `@capacitor/filesystem`; Web Share API on the web preview)
 8. Settings: music, SFX, haptics, sound direction indicators, subtitles, reduce flashing & motion, left-handed mode, 60/120 fps cap, UI scale, language (English first; structure all strings for later localisation, e.g. Japanese)
 9. Profile: username, stats (levels cleared, stars, total pings), sign-in status ("coming soon" until milestone 9)
 10. Credits & licences, Privacy policy link
@@ -245,7 +270,7 @@ Because the game leans on audio, every important sound must also have a **visual
 Design for growth from day one; ship in two phases.
 
 ### Phase 1 (v1, offline): guest profile
-- First launch: the player picks a **username**, stored locally with a generated guest UUID.
+- After clearing level 1 on first launch, the player picks a **username** (section 10), stored locally with a generated guest UUID. Nothing blocks the first level.
 - Rules: 3–16 characters, letters/numbers/underscore, basic profanity blocklist, reserved names blocked.
 - Progress and settings saved locally with Capacitor Preferences.
 
@@ -313,25 +338,31 @@ Everything below runs on GitHub-hosted runners using standard actions (set up No
 ### 13.1 Workflows
 1. **`ci.yml`** (every push and pull request):
    install → lint → type-check → tests → web build → `cap sync android` → Gradle **debug APK**. Upload the debug APK as a workflow artifact (so every commit can be tested on the phone).
+   - The debug APK is signed with a **stable debug key** (secret `ANDROID_DEBUG_KEYSTORE_BASE64`, generated locally; see 13.2) so new builds install over old ones and keep saved progress. When the secret is absent (e.g. pull requests from forks), the build falls back to the runner's default debug key.
+   - *Proposed, needs the developer's OK before it is built:* on pushes to `main`, also refresh a rolling **`debug-latest` pre-release** with the APK attached, for one-tap download on the phone.
 2. **`release.yml`** (on a pushed tag `v*`, e.g. `v0.1.0`):
    everything in `ci.yml`, plus:
    - Build a **signed release APK** (`assembleRelease`) and a **signed release AAB** (`bundleRelease`).
    - `versionName` = tag without the `v`; `versionCode` = derived automatically and always increasing (e.g. from the tag: major×10000 + minor×100 + patch, or the workflow run number).
    - Create a **GitHub Release** for the tag and attach: `echo-vX.Y.Z.apk`, `echo-vX.Y.Z.aab`, and release notes from `CHANGELOG.md`.
    - If signing secrets are missing, fail with a clear message explaining which secrets to add.
+**Workflow security rules:** never use `pull_request_target`; default `permissions: contents: read`; no workflow that uses secrets runs on pull requests from forks; signed release builds run **only on `v*` tags pushed by the developer** (the release job checks `github.actor == github.repository_owner`); actions pinned to major versions.
+
 3. **`pages.yml`** (on push to `main`, optional): deploy the web build to **GitHub Pages** as a quick phone-browser preview. (Free GitHub accounts only support Pages on public repositories; skip this workflow if the repo is private.)
-4. **`create-upload-key.yml`** (manual trigger, run once; see 13.2).
+4. ~~`create-upload-key.yml`~~: **dropped** (decision 2026-12-22, see 13.2). The upload key is generated locally.
 5. **`bootstrap-android.yml`** (manual, run once if needed; see 2.3).
 
-### 13.2 Signing (no local tools needed)
-Google Play needs AABs signed with an **upload key**. Because nothing is installed locally, generate it in CI:
-- `create-upload-key.yml` (manual trigger with inputs for the key alias) generates a new keystore with `keytool` on the runner using a strong random password, then uploads **one workflow artifact** containing: the keystore file, a text file with the passwords and alias, and the keystore's base64 text (ready to paste into a secret). Set the artifact **retention to 1 day**.
-- The developer downloads it, **stores a backup somewhere safe** (password manager or offline drive), then adds these **repository secrets** in GitHub (Settings → Secrets and variables → Actions):
-  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-- Then they delete that workflow run so the artifact is gone.
-- Document this step by step in the README, written for a non-expert.
-- Recommend that the repository be **private** at least while the key artifact exists.
+### 13.2 Signing (keys generated locally, never in CI)
+
+*Decision 2026-12-22:* the repository is **public**, and workflow artifacts on public repos can be downloaded by any signed-in GitHub user, so the upload key is **never** created or stored as a CI artifact.
+
+- **Debug key** (milestone 1): a throwaway keystore made once with the `keytool` already on the developer's PC, stored in `D:\Soumyadeep\personal\ECHO-keys\debug\`, added as repository secrets `ANDROID_DEBUG_KEYSTORE_BASE64` (+ standard `android` passwords, alias `androiddebugkey`). Not sensitive, but still never committed.
+- **Play upload key** (milestone 8): generated locally with `keytool` (RSA 4096, 30-year validity, strong random passwords), with the developer's explicit OK, into `D:\Soumyadeep\personal\ECHO-keys\upload\` (outside the repo). Claude then walks the developer through:
+  1. **Backing it up** in two places: a password manager entry (keystore file attached + passwords + alias) and an offline drive (USB stick), and checking the backup opens.
+  2. Adding the **repository secrets** in GitHub (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+- `release.yml` decodes the keystore into the runner's temp folder only, and fails with a clear message naming any missing secret.
 - Use **Play App Signing** in the Play Console (Google holds the app signing key; ours is only the upload key, which Google can reset if it's ever lost).
+- Document this step by step in the README, written for a non-expert.
 
 ### 13.3 How the developer tests on the S25 Ultra
 - **Every commit:** open the latest `ci.yml` run on GitHub → download the debug APK artifact → install on the phone (allow "install unknown apps" for the browser/files app once).
@@ -342,6 +373,7 @@ Google Play needs AABs signed with an **upload key**. Because nothing is install
 ### 13.4 Google Play readiness (document in README; don't automate uploads yet)
 - **Application ID** (e.g. `com.<developername>.echo`): permanent once published. **Ask the developer** what to use before creating the Android project.
 - A distinctive **store title** (not just "Echo"), short and long descriptions, icon (512×512), feature graphic (1024×500), phone screenshots. Generate the icon and feature graphic in the game's art style as part of milestone 8.
+- **Screenshots and gameplay GIF/video** are produced automatically in CI: a job plays chosen bot routes in headless Chromium at a tall-phone resolution (1440×3120), captures screenshots at scripted moments and records a short clip (GIF for the README, MP4 for the Play listing). The sim is deterministic, so the captures are reproducible.
 - **Privacy policy** hosted at a public URL (e.g. a page on GitHub Pages) and `PRIVACY.md` in the repo.
 - Data safety form notes (what data is collected: none in Phase 1; account email and username in Phase 2).
 - Content rating questionnaire notes (mild fantasy threat, no violence shown).
@@ -352,17 +384,20 @@ Google Play needs AABs signed with an **upload key**. Because nothing is install
 
 ## 14. Milestones (build in this order; commit and summarise after each)
 
-0. **Setup:** project scaffold, folder structure, `CLAUDE.md`, README skeleton, `.gitignore`, `ci.yml` building the web version and running tests. Ask the developer for the **application ID** before creating the Android project.
-1. **Android pipeline first:** Capacitor Android project committed (via `bootstrap-android.yml` if needed). `ci.yml` produces an installable **debug APK** of a placeholder scene. Confirm with the developer that it installs and runs on the S25 Ultra **before** building gameplay (catches pipeline problems early).
-2. **Core sim with simple graphics:** movement + joystick, walls, visibility polygon, pulse reveal, noise events and propagation, Listener creature, catching, exit. Tests for noise and visibility.
-3. **All creatures and objects** from sections 4–5; level JSON loader + validator; zone 1 levels (1–5) with bot routes and passing tests.
-4. **Art & feel pass:** full Neon Sonar look, pulse and reveal effects, heartbeat vignette, particles, catch effect. Review screenshots at a tall phone aspect ratio critically before moving on.
-5. **Audio & haptics** (section 8) and accessibility cues (section 9).
-6. **Menus & meta:** all screens, stars, unlocks, local saves, settings, guest username flow.
-7. **Content:** levels 6–15 with bot routes; difficulty curve pass.
-8. **Release pipeline:** `create-upload-key.yml`, `release.yml` producing signed **APK + AAB** on a tag and attaching them to a GitHub Release; store assets; privacy policy; README release guide. Tag **v1.0.0**.
+Order changed on 2026-12-22 to put **feel before content** (section 1.1).
+
+0. **Setup:** project scaffold, folder structure, `CLAUDE.md`, README skeleton, `.gitignore`, `ci.yml` building the web version and running tests. Service interfaces (`AuthService`, `ProfileService`, `ProgressStore`) and username rules. Application ID decided: `com.soumyadeepb1992.echo`.
+1. **Android pipeline first:** Capacitor Android project committed (via `bootstrap-android.yml`). `ci.yml` produces an installable **debug APK** (stable debug key, `.debug` suffix, "Echo Dev") of a placeholder/diagnostics scene (FPS, refresh rate, pixel ratio, safe areas, haptic test, back button, pause on background). Confirm with the developer that it installs and runs on the S25 Ultra **before** building gameplay.
+2. **Core sim with simple graphics:** movement + joystick, walls, visibility polygon, pulse reveal, noise events and propagation, Listener creature, catching, exit, on a sandbox level. Tests for noise and visibility.
+3. **Feel pass on the core loop:** the Neon Sonar look for the ping, the reveal, the heartbeat vignette and the catch, together with their **sounds and haptics** (sections 7–8). Includes the choreographed first-ping "wow" moment. Review on the phone and in tall-aspect screenshots before moving on.
+4. **All creatures and objects** from sections 4–5; level JSON loader + validator (incl. `twist`); zone 1 levels (1–5) with bot routes and passing tests; first-launch flow straight into level 1.
+5. **Remaining audio, haptics and accessibility:** full sound set and music (section 8), sound direction indicators, subtitles, reduce flashing & motion (section 9).
+6. **Menus & meta:** all screens, stars, unlocks, local saves (`LocalAuthService`, `LocalProgressStore`), settings, guest username flow after level 1, **result card + share**.
+7. **Content:** levels 6–15 with bot routes and one twist each; difficulty curve pass.
+   - **7b. Daily Dive:** seeded generator in `src/sim`, generated bot routes, 365-day test, daily twist pool, streak counter, menu entry, daily result card.
+8. **Release pipeline:** `release.yml` producing signed **APK + AAB** on a tag and attaching them to a GitHub Release; upload key generated locally (13.2); store assets, **screenshots and gameplay GIF/video** (13.4); privacy policy; README release guide. Tag **v1.0.0** (with the developer's OK).
 9. **Accounts (Phase 2):** Supabase auth, unique usernames, merge guest progress, cloud save, account deletion. Behind a feature flag.
-10. *(Optional)* Endless Depths with daily seed; leaderboards.
+10. *(Optional)* Endless Depths (any seed); leaderboards, incl. Daily Dive rankings.
 
 **Definition of done for every milestone:** CI is green, no TypeScript errors, no console errors, the debug APK from CI installs and runs on the phone, `CHANGELOG.md` updated, and a short summary listing what to test by hand.
 
@@ -373,3 +408,19 @@ Google Play needs AABs signed with an **upload key**. Because nothing is install
 - Ads and in-app purchases
 - iOS build (keep code portable so Capacitor iOS can be added later)
 - Automatic Play Store uploads
+
+---
+
+## 16. Decisions log
+
+| Date | Decision |
+|---|---|
+| 2026-12-22 | Spec file renamed to `docs/GAME_SPEC.md` (matches section 12). |
+| 2026-12-22 | Application ID `com.soumyadeepb1992.echo`; debug builds `.debug` suffix, name "Echo Dev". |
+| 2026-12-22 | Added section 1.1 player-experience priorities: no menus before level 1, first-ping wow, creature by level 2, feel before features, shareable result card, one twist per level, store screenshots/GIF. |
+| 2026-12-22 | Daily Dive moved into v1 (section 6.1, milestone 7b); UTC date seed, streak counter. |
+| 2026-12-22 | Milestones reordered: feel pass (M3) before creatures and zone 1 (M4). |
+| 2026-12-22 | Claude may run project-local npm/lint/tests on the developer's PC (existing Node 22); never global installs. |
+| 2026-12-22 | Signing keys generated locally with `keytool` (with the developer's OK), stored outside the repo, passed to CI as secrets; `create-upload-key.yml` dropped. Repo stays public for now. |
+| 2026-12-22 | Workflow security: no `pull_request_target`, no secrets on fork PRs, signed releases only on owner-pushed `v*` tags. |
+| 2026-12-22 | TypeScript pinned to 6.0.x (typescript-eslint does not support 7.x yet). |
