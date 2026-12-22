@@ -1,0 +1,94 @@
+import { App } from '@capacitor/app';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { KeepAwake } from '@capacitor-community/keep-awake';
+
+/**
+ * Thin wrapper over native plugins so game code never imports Capacitor directly.
+ * Every call is safe on the web preview (falls back or does nothing) and never throws.
+ */
+
+export const isNative = (): boolean => Capacitor.isNativePlatform();
+export const platformName = (): string => Capacitor.getPlatform();
+
+async function quietly(fn: () => Promise<unknown>): Promise<void> {
+  try {
+    await fn();
+  } catch {
+    // Plugins can be unavailable (web, old WebView, user settings). Never crash the game for it.
+  }
+}
+
+export const haptics = {
+  enabled: true,
+  light(): void {
+    if (this.enabled) void quietly(() => Haptics.impact({ style: ImpactStyle.Light }));
+  },
+  medium(): void {
+    if (this.enabled) void quietly(() => Haptics.impact({ style: ImpactStyle.Medium }));
+  },
+  heavy(): void {
+    if (this.enabled) void quietly(() => Haptics.impact({ style: ImpactStyle.Heavy }));
+  },
+  caught(): void {
+    if (this.enabled) void quietly(() => Haptics.notification({ type: NotificationType.Error }));
+  },
+};
+
+export function keepScreenAwake(on: boolean): void {
+  void quietly(() => (on ? KeepAwake.keepAwake() : KeepAwake.allowSleep()));
+}
+
+/** Light status-bar icons over the true-black game. */
+export function setupSystemBars(): void {
+  if (!isNative()) return;
+  void quietly(() => StatusBar.setStyle({ style: Style.Dark }));
+}
+
+export interface LifecycleHandlers {
+  onPause(): void;
+  onResume(): void;
+  /** Android back button / back gesture. The handler decides what to do (never quit mid-level). */
+  onBack(): void;
+}
+
+/** Wires app pause/resume and the back button. Returns a function that removes the listeners. */
+export function listenToLifecycle(handlers: LifecycleHandlers): () => void {
+  const handles: Promise<PluginListenerHandle>[] = [];
+  const onVisibility = (): void => {
+    if (document.hidden) handlers.onPause();
+    else handlers.onResume();
+  };
+
+  if (isNative()) {
+    handles.push(
+      App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) handlers.onResume();
+        else handlers.onPause();
+      }),
+      App.addListener('backButton', () => handlers.onBack()),
+    );
+  } else {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+
+  return () => {
+    document.removeEventListener('visibilitychange', onVisibility);
+    for (const h of handles) void h.then((handle) => handle.remove());
+  };
+}
+
+export function exitApp(): void {
+  void quietly(() => App.exitApp());
+}
+
+export async function appVersion(): Promise<string> {
+  if (!isNative()) return 'web';
+  try {
+    const info = await App.getInfo();
+    return `${info.version} (${info.build})`;
+  } catch {
+    return 'unknown';
+  }
+}

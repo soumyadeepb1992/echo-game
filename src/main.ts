@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
 import './style.css';
-import { BootScene } from './game/scenes/BootScene';
+import { DiagnosticsScene } from './game/scenes/DiagnosticsScene';
+import { setupSystemBars } from './services/platform';
 import { measureViewport } from './game/viewport';
 
 const parent = document.getElementById('game');
 if (!parent) throw new Error('#game element missing');
+
+setupSystemBars();
 
 const initial = measureViewport(parent);
 
@@ -22,7 +25,7 @@ const game = new Phaser.Game({
   callbacks: {
     preBoot: (g) => g.registry.set('renderScale', initial.renderScale),
   },
-  scene: [BootScene],
+  scene: [DiagnosticsScene],
 });
 
 window.addEventListener('resize', () => {
