@@ -57,3 +57,9 @@ desktop.ini
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Screenshots dropped into the project root for review (store assets live in their own folder)
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
