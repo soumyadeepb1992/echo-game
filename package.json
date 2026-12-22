@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "capture": "node scripts/capture.mjs",
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run format:check && npm run test && npm run build"
   },
@@ -35,6 +36,7 @@
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
+    "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",

@@ -1,0 +1,75 @@
+// Takes tall-phone screenshots of the game in capture mode (spec 13.4; milestone 3 review).
+// Uses a browser that is already installed: Chrome on CI, Edge or Chrome on Windows.
+// Usage: npm run build && node scripts/capture.mjs [outDir]
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+
+const outDir = process.argv[2] ?? 'captures';
+await mkdir(outDir, { recursive: true });
+
+// The user's phone: 1080 × 2340 px at a device pixel ratio of 2.625.
+const VIEWPORT = { width: 411, height: 891 };
+const DPR = 2.625;
+
+/** Each shot: a name and the capture-mode query (see src/game/debug/capture.ts). */
+const SHOTS = [
+  { name: '01-first-ping-sweep', query: 'bot&seed=shot&at=ping:1&hold=20&freeze' },
+  { name: '02-first-ping-lit', query: 'bot&seed=shot&at=ping:1&hold=60&freeze' },
+  { name: '03-big-ping-hall', query: 'bot&seed=shot&at=ping:2&hold=36' },
+  { name: '04-heartbeat', query: 'bot=caught&seed=shot&at=tick:150&hold=60' },
+  { name: '05-caught', query: 'bot=caught&seed=shot&at=status:caught&hold=6' },
+  { name: '06-escaped', query: 'bot&seed=shot&at=status:escaped&hold=80' },
+];
+
+const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });
+const base = 'http://127.0.0.1:4179/';
+
+const channel = process.env.CAPTURE_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
+const browser = await chromium.launch({
+  channel,
+  headless: true,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+
+const errors = [];
+try {
+  for (const shot of SHOTS) {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      deviceScaleFactor: DPR,
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(`${shot.name}: ${e.message}`));
+    page.on('console', (m) => {
+      // Failed requests are reported below with their URL.
+      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource'))
+        errors.push(`${shot.name}: ${m.text()}`);
+    });
+    page.on('response', (r) => {
+      if (r.status() >= 400 && !r.url().endsWith('/favicon.ico'))
+        errors.push(`${shot.name}: HTTP ${r.status()} ${r.url()}`);
+    });
+    await page.goto(`${base}?${shot.query}`);
+    await page.waitForFunction(() => window.__echo?.done === true, undefined, {
+      timeout: 180_000,
+      polling: 100,
+    });
+    // The picture is frozen now; give the GPU a moment (shaders compile on the first page).
+    await page.waitForTimeout(500);
+    const state = await page.evaluate(() => window.__echo);
+    await page.screenshot({ path: `${outDir}/${shot.name}.png` });
+    console.log(`${shot.name}: tick ${state.tick}, ${state.status}, ${state.renderer}`);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}
+
+if (errors.length > 0) {
+  console.error(`Errors in the page:\n${errors.join('\n')}`);
+  process.exit(1);
+}

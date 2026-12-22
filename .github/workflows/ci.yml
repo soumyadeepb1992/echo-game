@@ -62,6 +62,45 @@ jobs:
           path: dist
           retention-days: 7
 
+  screenshots:
+    # Tall-phone screenshots of key moments (first ping, big ping, heartbeat, catch, escape),
+    # made by playing the bot routes in Chrome (already on the runner). Used to review the look
+    # (spec milestone 3) and later for the store listing (spec 13.4).
+    name: Screenshots (tall phone)
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Download web build
+        uses: actions/download-artifact@v8
+        with:
+          name: echo-web
+          path: dist
+
+      - name: Capture
+        env:
+          CAPTURE_BROWSER: chrome
+        run: node scripts/capture.mjs captures
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: echo-screenshots
+          path: captures
+          retention-days: 14
+          if-no-files-found: ignore
+
   android:
     name: Android debug APK
     needs: web

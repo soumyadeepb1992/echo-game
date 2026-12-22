@@ -63,3 +63,6 @@ desktop.ini
 /*.jpeg
 /*.png
 /*.webp
+
+# Screenshots made by scripts/capture.mjs
+/captures/
