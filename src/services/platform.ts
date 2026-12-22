@@ -1,5 +1,5 @@
 import { App } from '@capacitor/app';
-import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { KeepAwake } from '@capacitor-community/keep-awake';
@@ -90,5 +90,34 @@ export async function appVersion(): Promise<string> {
     return `${info.version} (${info.build})`;
   } catch {
     return 'unknown';
+  }
+}
+
+/** Native display / power information (app-local plugin, android/.../DisplayInfoPlugin.java). */
+export interface DisplayInfo {
+  readonly model: string;
+  readonly androidVersion: string;
+  readonly sdkInt: number;
+  readonly currentModeId?: number;
+  readonly currentRefreshRate?: number;
+  readonly preferredModeId: number;
+  readonly powerSaveMode: boolean;
+  readonly modes?: readonly {
+    readonly id: number;
+    readonly width: number;
+    readonly height: number;
+    readonly refreshRate: number;
+  }[];
+}
+
+const DisplayInfoPlugin = registerPlugin<{ get(): Promise<DisplayInfo> }>('DisplayInfo');
+
+/** Null on the web or if the native plugin is unavailable. */
+export async function displayInfo(): Promise<DisplayInfo | null> {
+  if (!isNative()) return null;
+  try {
+    return await DisplayInfoPlugin.get();
+  } catch {
+    return null;
   }
 }

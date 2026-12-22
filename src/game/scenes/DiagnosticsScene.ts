@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { FixedTimestep, TICK_RATE } from '../../sim/fixedTimestep';
 import {
   appVersion,
+  displayInfo,
   exitApp,
+  type DisplayInfo,
   haptics,
   isNative,
   keepScreenAwake,
@@ -42,6 +44,7 @@ export class DiagnosticsScene extends Phaser.Scene {
   private pressStartMs = 0;
   private paused = false;
   private version = '…';
+  private display: DisplayInfo | null = null;
 
   constructor() {
     super('Diagnostics');
@@ -112,6 +115,14 @@ export class DiagnosticsScene extends Phaser.Scene {
     const sorted = [...this.frameDeltas].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)] ?? 16.7;
     const hz = Math.round(1000 / median);
+    // Peak: 10th-percentile frame time, i.e. the rate while touching (Samsung boosts on touch).
+    const fast = sorted[Math.floor(sorted.length * 0.1)] ?? median;
+    const peakHz = Math.round(1000 / fast);
+    void displayInfo().then((d) => (this.display = d));
+    const d = this.display;
+    const rates = d?.modes
+      ? [...new Set(d.modes.map((m) => Math.round(m.refreshRate)))].sort((a, b) => a - b).join('/')
+      : '';
     const renderer = this.game.renderer.type === Phaser.WEBGL ? 'WebGL' : 'Canvas';
     const s = this.safe;
     const build = (import.meta.env.VITE_BUILD_ID ?? 'local').slice(0, 20);
@@ -120,11 +131,19 @@ export class DiagnosticsScene extends Phaser.Scene {
         `build   ${build}`,
         `app     ${platformName()} · ${this.version}`,
         `render  ${renderer}`,
-        `fps     ${this.game.loop.actualFps.toFixed(0)}  (display ≈ ${hz} Hz)`,
+        `fps     ${this.game.loop.actualFps.toFixed(0)}  (display ≈ ${hz} Hz · peak ${peakHz})`,
         `sim     ${this.simTicksPerSecond} ticks/s  (fixed ${TICK_RATE})`,
         `pixels  dpr ${window.devicePixelRatio.toFixed(2)} · scale ${this.renderScale.toFixed(2)}`,
         `view    ${this.viewW.toFixed(0)}×${this.viewH.toFixed(0)} css · ${this.scale.width}×${this.scale.height} px`,
         `safe    top ${s.top} · bottom ${s.bottom} · left ${s.left} · right ${s.right}`,
+        ...(d
+          ? [
+              `device  ${d.model} · Android ${d.androidVersion} (API ${d.sdkInt})`,
+              `modes   ${rates} Hz · now ${Math.round(d.currentRefreshRate ?? 0)} Hz`,
+              `ids     current ${d.currentModeId ?? '?'} · preferred ${d.preferredModeId}`,
+              `power   saving ${d.powerSaveMode ? 'ON (limits to 60 Hz)' : 'off'}`,
+            ]
+          : []),
       ].join('\n'),
     );
   }
