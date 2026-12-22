@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  /* Safe areas (camera cutout, gesture bar). Capacitor 9 handles insets natively and the
+     standard env() values are available in the WebView. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* True black: pixels are off on AMOLED. */
+  background: #000;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  background: #000;
+}
+
+#game canvas {
+  display: block;
+}
