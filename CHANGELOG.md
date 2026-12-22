@@ -26,6 +26,14 @@ All notable changes to this project are documented here. The format is based on
 - The sonar button pulses gently until your first ping.
 - Capture mode and a CI job that saves tall-phone screenshots of key moments (`echo-screenshots`).
 
+#### Fixed
+
+- The cave ambience was inaudible on phone speakers (all its notes were below 110 Hz, which phone speakers
+  can't play). It now has a hum with audible overtones, moving air, distant water drips, and a throbbing
+  tension layer when hunted. The heartbeat, footsteps, creature steps and catch sound were also too quiet
+  on a speaker and were raised. A CI check (`scripts/audio-levels.mjs`) now measures every sound as a
+  phone speaker would play it and fails if one becomes too quiet.
+
 #### Changed
 
 - Respects the phone's Mute mode; audio pauses in the background.

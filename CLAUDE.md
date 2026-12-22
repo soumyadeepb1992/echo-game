@@ -66,6 +66,7 @@ Decisions log) whenever a design decision changes.
 | `npm test` | Vitest (`tests/**/*.test.ts`) |
 | `npm run build` | Vite web build into `dist/` |
 | `npm run check` | All of the above |
+| `npm run audio-levels` | Measures every sound as a phone speaker plays it (>250 Hz); fails if one is below its minimum |
 | `npm run capture` | After `npm run build`: tall-phone screenshots into `captures/` (headless Edge locally, Chrome on CI) |
 
 ## How CI works
@@ -78,6 +79,8 @@ Decisions log) whenever a design decision changes.
   replaces `echo-debug.apk` (`gh release upload --clobber`) and the notes. Never delete, recreate or move its
   tag, and never touch `v*` releases from it. Phone download link:
   `https://github.com/soumyadeepb1992/echo-game/releases/download/debug-latest/echo-debug.apk`.
+- The `screenshots` job also runs `scripts/audio-levels.mjs`. Claude can't hear the phone either: when adding
+  or changing a sound, add it to that script with a minimum and check its speaker level.
 - The `screenshots` job (needs `web`) plays the bot routes in capture mode (`src/game/debug/capture.ts`) and
   uploads artifact `echo-screenshots` (1080×2340 PNGs of the first ping, big ping, heartbeat, catch,
   escape). Claude cannot see the phone: review visuals with `gh run download <run> -n echo-screenshots`
