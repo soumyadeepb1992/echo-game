@@ -425,6 +425,7 @@ Order changed on 2026-12-22 to put **feel before content** (section 1.1).
 | 2026-12-22 | Workflow security: no `pull_request_target`, no secrets on fork PRs, signed releases only on owner-pushed `v*` tags. |
 | 2026-12-22 | TypeScript pinned to 6.0.x (typescript-eslint does not support 7.x yet). |
 | 2026-12-23 | Sounds are synthesised live with the Web Audio API (no audio files): ping, echo returns, footsteps, creature steps/alert/reveal, heartbeat, catch, escape, cave drone with tension. Spatial: stereo pan + distance falloff from the player. |
+| 2026-12-23 | Sound effects / Music (incl. ambience) / Vibration toggles added to the pause menu ahead of the M6 settings screen, saved with Capacitor Preferences (`src/services/prefs.ts`). |
 | 2026-12-23 | Every sound must be audible on a phone speaker (which plays little below ~250 Hz): deep tones are only for headphones, each sound also has content above 250 Hz. Guarded by a CI level check with a minimum per sound. |
 | 2026-12-23 | Phone sound mode: **Mute → game silent** (with a short "Phone on Mute" note); Vibrate and Sound → game sound plays (it is media audio). Audio pauses when the app goes to the background. |
 | 2026-12-23 | Wall/ring glow is a blurred glow layer (WebGL Blur filter) instead of full-screen bloom; it switches itself off (cheap stroked glow) if the phone averages under 48 fps. |

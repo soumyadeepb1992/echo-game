@@ -17,6 +17,7 @@ You are in total darkness. **Reach the warm golden light: that's the exit.**
 | See (ping) | **Tap** the round sonar button at the bottom right: a ring sweeps out and lights up the walls nearby for a moment | Tap Space |
 | Big ping | **Hold** the sonar button: it fills up with small buzzes; release to fire a ping that sees much further, but is much louder | Hold Space |
 | Pause | The **II** button at the top right, or your phone's **Back** button | Esc |
+| Sound, music, vibration | Pause, then tap **Sound effects**, **Music** or **Vibration** to switch them on or off (remembered) | |
 
 **Sound:** play with headphones if you can: creatures are heard on the side they are on, and the walls
 echo back as the ring reaches them. If your phone is on **Mute**, the game is silent too (set it to Sound or

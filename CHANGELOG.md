@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format is based on
   exit light with drifting dust motes, creature silhouettes with a red glow, smooth wall lines (no seams).
 - "Best with headphones" note at the start; "Phone on Mute: no sound" when the phone is muted.
 - The sonar button pulses gently until your first ping.
+- Pause menu toggles for **Sound effects**, **Music** (music and cave ambience) and **Vibration**,
+  remembered on the device (Capacitor Preferences). The full settings screen comes in milestone 6.
 - Capture mode and a CI job that saves tall-phone screenshots of key moments (`echo-screenshots`).
 
 #### Fixed
