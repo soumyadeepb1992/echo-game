@@ -2,7 +2,7 @@ import type { TileGrid } from './grid';
 import { pathDistance } from './pathfinding';
 import { wallsBetween } from './raycast';
 
-export type NoiseSource = 'step' | 'ping';
+export type NoiseSource = 'step' | 'splash' | 'ping' | 'stone' | 'lever' | 'unlock';
 
 /** Something the creatures may hear: spec 3.3. Radius is in tiles. */
 export interface Noise {
@@ -10,6 +10,8 @@ export interface Noise {
   readonly y: number;
   readonly radius: number;
   readonly source: NoiseSource;
+  /** Trail sequence number, for the player's own noises (the Stalker follows them). */
+  readonly seq?: number;
 }
 
 /**

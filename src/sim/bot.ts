@@ -38,6 +38,9 @@ export class BotDriver {
           if (sim.pingCooldown > 0) return NO_INPUT; // wait for the cooldown
           this.advance();
           return { ...NO_INPUT, ping: { charge: step.charge ?? 0 } };
+        case 'throw':
+          this.advance();
+          return { ...NO_INPUT, throw: { x: step.to[0] + 0.5, y: step.to[1] + 0.5 } };
         case 'wait':
           if (this.waitLeft < 0) this.waitLeft = step.ticks;
           if (this.waitLeft-- > 0) return NO_INPUT;

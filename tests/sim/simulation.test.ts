@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hearNoise } from '../../src/sim/listener';
+import { hearNoise } from '../../src/sim/creatures';
 import {
   NO_INPUT,
   Simulation,
@@ -101,7 +101,7 @@ describe('Simulation: Listener', () => {
     ]);
     const sim = new Simulation(lvl, 1);
     const c = sim.creatures[0]!;
-    expect(hearNoise(sim.grid, c, 6.5, 2.5)).toBe(true);
+    expect(hearNoise(sim.grid, c, { x: 6.5, y: 2.5, radius: 4, source: 'stone' })).toBe(true);
     const modes = new Set<string>();
     for (let i = 0; i < 60 * 20; i++) {
       sim.step(NO_INPUT);
@@ -167,8 +167,8 @@ describe('Simulation: determinism', () => {
     ]);
     const a = new Simulation(lvl, 'seed-a');
     const b = new Simulation(lvl, 'seed-a');
-    hearNoise(a.grid, a.creatures[0]!, 9.5, 3.5);
-    hearNoise(b.grid, b.creatures[0]!, 9.5, 3.5);
+    hearNoise(a.grid, a.creatures[0]!, { x: 9.5, y: 3.5, radius: 5, source: 'stone' });
+    hearNoise(b.grid, b.creatures[0]!, { x: 9.5, y: 3.5, radius: 5, source: 'stone' });
     for (let i = 0; i < 60 * 15; i++) {
       const input: TickInput = { moveX: Math.sin(i / 40) * 0.6, moveY: Math.cos(i / 30) * 0.6 };
       a.step(input);
