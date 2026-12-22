@@ -7,9 +7,12 @@ import type { BotStep } from '../../sim/level';
  * The scene then runs on a virtual clock, so captures don't depend on how fast the machine draws:
  * it fast-forwards to a moment, plays `hold` frames at exactly 60 fps, and then stops.
  *
- * - `bot` plays the level's bot route; `bot=caught` plays a route that walks into the Listener.
+ * - `level=N` picks level N (1-based, default 1).
+ * - `bot` plays the level's bot route; `bot=caught` plays a route that walks into the Listener of
+ *   level 3.
  * - `seed=x` fixes the seed.
- * - `at=tick:N`, `at=ping:N` (after the N-th ping) or `at=status:caught` picks the moment.
+ * - `at=tick:N`, `at=ping:N` (after the N-th ping), `at=throw:N` (after the N-th stone) or
+ *   `at=status:caught` picks the moment.
  * - `hold=F` frames to play after the moment (default 0); `freeze` stops the simulation at the
  *   moment while the effects keep playing; `pause` opens the pause menu at the moment.
  * - The page exposes `window.__echo`; `done` turns true once the picture is ready.
@@ -28,9 +31,12 @@ export interface CaptureState {
 export type CaptureMoment =
   | { readonly kind: 'tick'; readonly value: number }
   | { readonly kind: 'ping'; readonly value: number }
+  | { readonly kind: 'throw'; readonly value: number }
   | { readonly kind: 'status'; readonly value: string };
 
 export interface CaptureConfig {
+  /** Index into LEVELS. */
+  readonly level: number;
   readonly route: 'level' | 'caught';
   readonly seed: string | null;
   readonly at: CaptureMoment | null;
@@ -42,6 +48,8 @@ export interface CaptureConfig {
 /** Ticks simulated per frame while fast-forwarding to the moment. */
 export const CAPTURE_FAST_TICKS = 30;
 
+/** Level 3 ("The Listener"): walks straight into the Listener's patrol. */
+export const CAUGHT_LEVEL = 2;
 export const CAUGHT_ROUTE: readonly BotStep[] = [
   { do: 'ping' },
   { do: 'goto', to: [3, 17], pace: 'walk' },
@@ -55,7 +63,7 @@ export const CAUGHT_ROUTE: readonly BotStep[] = [
 function parseMoment(raw: string | null): CaptureMoment | null {
   if (!raw) return null;
   const [kind, value = ''] = raw.split(':');
-  if (kind === 'tick' || kind === 'ping') return { kind, value: Number(value) };
+  if (kind === 'tick' || kind === 'ping' || kind === 'throw') return { kind, value: Number(value) };
   if (kind === 'status') return { kind, value };
   return null;
 }
@@ -65,6 +73,7 @@ export function readCaptureConfig(): CaptureConfig | null {
   const q = new URLSearchParams(window.location.search);
   if (!q.has('bot')) return null;
   return {
+    level: Math.max(0, Number(q.get('level') ?? 1) - 1),
     route: q.get('bot') === 'caught' ? 'caught' : 'level',
     seed: q.get('seed'),
     at: parseMoment(q.get('at')),
@@ -76,7 +85,7 @@ export function readCaptureConfig(): CaptureConfig | null {
 
 export function momentReached(
   at: CaptureMoment | null,
-  sim: { tick: number; pingsUsed: number; status: string },
+  sim: { tick: number; pingsUsed: number; stonesThrown: number; status: string },
 ): boolean {
   if (!at) return true;
   switch (at.kind) {
@@ -84,6 +93,8 @@ export function momentReached(
       return sim.tick >= at.value;
     case 'ping':
       return sim.pingsUsed >= at.value;
+    case 'throw':
+      return sim.stonesThrown >= at.value;
     case 'status':
       return sim.status === at.value;
   }

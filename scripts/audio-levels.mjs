@@ -100,6 +100,28 @@ const rows = await page.evaluate(async () => {
     await measure('creature step, 2 tiles', -42, 0.5, false, (e) => e.creatureStep(2, 0, false)),
     await measure('creature step, 6 tiles', -55, 0.5, false, (e) => e.creatureStep(6, 0, false)),
     await measure('caught', -25, 1.5, false, (e) => e.caught()),
+    await measure('step in water', -36, 0.5, false, (e) => e.playerStep('sneak', true)),
+    await measure('stalker step, 2 tiles', -42, 0.5, false, (e) =>
+      e.creatureStep(2, 0, false, 'stalker'),
+    ),
+    await measure('sleeper rushing, 2 tiles', -34, 0.5, false, (e) =>
+      e.creatureStep(2, 0, true, 'sleeper'),
+    ),
+    await measure('sleeper breath, 3 tiles', -42, 2, false, (e) => e.sleeperBreath(3, 0)),
+    await measure('sleeper wakes', -37, 1, false, (e) => e.sleeperWake(3, 0)),
+    await measure('stone lands, 4 tiles', -35, 1, false, (e) => e.stoneLand(4, 0)),
+    await measure('stone thrown', -42, 0.6, false, (e) => e.stoneThrow()),
+    await measure('pickup stone', -40, 0.5, false, (e) => e.pickup('stone')),
+    await measure('pickup key', -40, 0.6, false, (e) => e.pickup('key')),
+    await measure('pickup firefly', -36, 0.8, false, (e) => e.pickup('firefly')),
+    await measure('lever', -32, 1, false, (e) => e.lever(1, 0)),
+    await measure('door opens', -35, 1.5, false, (e) => e.doorOpen(2, 0)),
+    await measure('unlock', -39, 0.5, false, (e) => e.unlockDoor()),
+    await measure('checkpoint', -31, 1.6, false, (e) => e.checkpoint()),
+    await measure('fake ping, 5 tiles', -37, 1, false, (e) => e.fakePing(5, 0)),
+    await measure('exit call, 4 tiles', -40, 1.6, false, (e) => e.exitCall(4, 0)),
+    await measure('flood', -30, 2, false, (e) => e.setFlood(1), true, 1),
+    await measure('firefly hum', -49, 2, false, (e) => e.setFireflyHum(1, 0), true, 1),
   ];
 });
 

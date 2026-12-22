@@ -10,6 +10,7 @@ import {
   soundMode,
 } from '../../services/platform';
 import { prefs, updateSettings } from '../../services/prefs';
+import { campaign, completeLevel, playLevel } from '../../services/campaign';
 import { BotDriver } from '../../sim/bot';
 import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
@@ -27,8 +28,9 @@ import {
 } from '../debug/capture';
 import { Joystick } from '../input/Joystick';
 import { PulseButton } from '../input/PulseButton';
+import { StoneButton } from '../input/StoneButton';
 import { createTextures, TEX } from '../render/textures';
-import { WorldRenderer } from '../render/WorldRenderer';
+import { WorldRenderer, type DrawState } from '../render/WorldRenderer';
 import { Dialog, type DialogButton } from '../ui/Dialog';
 import { COLORS, FONT } from '../ui/theme';
 import { readSafeArea, type SafeArea } from '../viewport';
@@ -46,8 +48,17 @@ const BEAT_SLOW_MS = 1150;
 const BEAT_FAST_MS = 400;
 /** Frames slower than this on average turn the glow blur off (the most expensive effect). */
 const GLOW_MIN_FPS = 48;
+/** The exit (and a Mimic pretending to be it) calls every 2.4 s (spec 4). */
+const EXIT_CALL_MS = 2400;
+/** A tap on the stone button throws this far ahead of you. */
+const TAP_THROW = 5;
 
-type DialogKind = 'pause' | 'result';
+export interface GameSceneData {
+  /** Index into LEVELS; defaults to the level the campaign is on. */
+  readonly level?: number;
+}
+
+type DialogKind = 'pause' | 'result' | 'levels';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -74,6 +85,7 @@ export class GameScene extends Phaser.Scene {
   private staticFx!: Phaser.GameObjects.TileSprite;
   private flash!: Phaser.GameObjects.Rectangle;
   private pingText!: Phaser.GameObjects.Text;
+  private invText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private soundNote!: Phaser.GameObjects.Text;
   private titleText!: Phaser.GameObjects.Text;
@@ -85,6 +97,12 @@ export class GameScene extends Phaser.Scene {
   private zoomAt = -Infinity;
   private joystick = new Joystick();
   private pulse = new PulseButton(0, 0);
+  private stoneButton = new StoneButton(0, 0);
+  private pendingThrow: Vec2 | null = null;
+  /** Last direction you moved in (a tapped stone flies this way). */
+  private facing: Vec2 = { x: 0, y: -1 };
+  private nextExitCallAt = 0;
+  private levelIndex = 0;
   private pauseButton = { x: 0, y: 0, r: 26 };
   private pausePointer: number | null = null;
   private pendingPing: number | null = null;
@@ -119,6 +137,10 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
+  init(data: GameSceneData): void {
+    this.levelIndex = Math.min(LEVELS.length - 1, Math.max(0, data.level ?? campaign.current));
+  }
+
   create(): void {
     this.rs = (this.registry.get('renderScale') as number | undefined) ?? 1;
     this.viewW = this.scale.width / this.rs;
@@ -128,9 +150,11 @@ export class GameScene extends Phaser.Scene {
     this.now = this.time.now;
     createTextures(this);
 
-    const level = LEVELS[0];
-    if (!level) throw new Error('no levels');
     this.capture = readCaptureConfig();
+    if (this.capture) this.levelIndex = Math.min(LEVELS.length - 1, this.capture.level);
+    const level = LEVELS[this.levelIndex];
+    if (!level) throw new Error('no levels');
+    if (!this.capture) playLevel(this.levelIndex);
     if (this.capture) {
       useVirtualClock(this.game.loop);
       captureClock.next = this.capture.at ? TICK_MS * CAPTURE_FAST_TICKS : TICK_MS;
@@ -151,6 +175,9 @@ export class GameScene extends Phaser.Scene {
     this.paused = false;
     this.restartAt = null;
     this.pendingPing = null;
+    this.pendingThrow = null;
+    this.facing = { x: 0, y: -1 };
+    this.nextExitCallAt = this.now + 1200;
     this.hasMoved = false;
     this.hasPinged = false;
     this.charging = false;
@@ -176,8 +203,16 @@ export class GameScene extends Phaser.Scene {
     hudCam.ignore(this.worldLayer);
     this.setupFilters();
 
-    this.world = new WorldRenderer(this, this.worldLayer, this.tile, level.exit, this.rs);
-    this.createHud(level.data.name, level.data.par);
+    this.world = new WorldRenderer(
+      this,
+      this.worldLayer,
+      this.tile,
+      level,
+      this.sim.grid,
+      this.sim.walls,
+      this.rs,
+    );
+    this.createHud(`${this.levelIndex + 1} · ${level.data.name}`, level.data.hint ?? '');
     this.createInput();
     this.centerCamera(true);
 
@@ -197,6 +232,8 @@ export class GameScene extends Phaser.Scene {
       keepScreenAwake(false);
       audio.chargeStop();
       audio.setTension(0);
+      audio.setFlood(0);
+      audio.setFireflyHum(0, 0);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
     });
   }
@@ -231,7 +268,7 @@ export class GameScene extends Phaser.Scene {
     return t;
   }
 
-  private createHud(name: string, par: number): void {
+  private createHud(name: string, hint: string): void {
     const { top, bottom, left, right } = this.safe;
 
     // Heartbeat vignette and catch static sit under the controls.
@@ -252,7 +289,8 @@ export class GameScene extends Phaser.Scene {
     this.hudLayer.add(this.hudGraphics);
 
     this.pingText = this.text(left + 16, top + 14, '', 14, COLORS.textMid);
-    this.updatePingText(par);
+    this.invText = this.text(left + 16, top + 36, '', 13, COLORS.textDim);
+    this.updatePingText();
 
     this.titleText = this.text(this.viewW / 2, top + 64, name, 22, COLORS.textBright)
       .setOrigin(0.5)
@@ -268,23 +306,36 @@ export class GameScene extends Phaser.Scene {
     ).setOrigin(0.5));
     note.setAlpha(0);
 
-    this.hintText = this.text(
-      this.viewW / 2,
-      this.viewH - bottom - 160,
-      'Drag anywhere to move · push further to run\nTap the sonar button to see · hold it to see further',
-      13,
-      COLORS.textDim,
-    )
+    this.hintText = this.text(this.viewW / 2, this.viewH - bottom - 160, hint, 13, COLORS.textDim)
       .setOrigin(0.5)
       .setAlign('center')
       .setLineSpacing(6);
 
     this.pauseButton = { x: this.viewW - right - 34, y: top + 30, r: 26 };
     this.pulse = new PulseButton(this.viewW - right - 70, this.viewH - bottom - 78);
+    this.stoneButton = new StoneButton(this.viewW - right - 158, this.viewH - bottom - 62);
   }
 
-  private updatePingText(par: number): void {
-    this.pingText.setText(`PINGS ${this.sim.pingsUsed} · PAR ${par}`);
+  private updatePingText(): void {
+    this.pingText.setText(`PINGS ${this.sim.pingsUsed} · PAR ${this.sim.level.data.par}`);
+    const parts: string[] = [];
+    const flies = this.sim.level.items.filter((i) => i.kind === 'firefly').length;
+    if (flies > 0) parts.push(`FIREFLIES ${this.sim.firefliesCollected}/${flies}`);
+    if (this.sim.keysCarried > 0) parts.push(`KEY ×${this.sim.keysCarried}`);
+    this.invText.setText(parts.join(' · '));
+  }
+
+  /** The stone button shows only while you carry stones. */
+  private get stonesUsable(): boolean {
+    return this.sim.stonesCarried > 0 && this.sim.status === 'playing';
+  }
+
+  /** Where a stone would land for this aim (null aim = a tap: straight ahead). */
+  private throwTarget(aim: { dx: number; dy: number; k: number } | null): Vec2 {
+    const p = this.sim.player;
+    if (!aim) return { x: p.x + this.facing.x * TAP_THROW, y: p.y + this.facing.y * TAP_THROW };
+    const d = TUNING.stone.maxRange * aim.k;
+    return { x: p.x + aim.dx * d, y: p.y + aim.dy * d };
   }
 
   /** Spec 8: respect the phone's Mute mode. Shows a short note when the game is silent. */
@@ -330,6 +381,9 @@ export class GameScene extends Phaser.Scene {
         this.queuePing(held < 160 ? 0 : Math.min(1, (held - 160) / 900));
       });
       kb.on('keydown-ESC', () => this.onBack());
+      kb.on('keydown-F', () => {
+        if (!this.dialog && this.stonesUsable) this.pendingThrow = this.throwTarget(null);
+      });
     }
   }
 
@@ -353,14 +407,21 @@ export class GameScene extends Phaser.Scene {
       this.pulse.press(p.id, this.now);
       return;
     }
+    if (
+      this.stoneButton.pointerId === null &&
+      this.stonesUsable &&
+      this.stoneButton.contains(x, y)
+    ) {
+      this.stoneButton.press(p.id, x, y);
+      return;
+    }
     if (this.joystick.pointerId === null) this.joystick.start(p.id, x, y);
   }
 
   private onPointerMove(p: Phaser.Input.Pointer): void {
-    if (this.joystick.pointerId === p.id) {
-      const { x, y } = this.css(p);
-      this.joystick.move(x, y);
-    }
+    const { x, y } = this.css(p);
+    if (this.joystick.pointerId === p.id) this.joystick.move(x, y);
+    if (this.stoneButton.pointerId === p.id) this.stoneButton.move(x, y);
   }
 
   private onPointerUp(p: Phaser.Input.Pointer): void {
@@ -379,6 +440,11 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.pulse.pointerId === p.id) {
       this.queuePing(this.pulse.release(this.now));
+      return;
+    }
+    if (this.stoneButton.pointerId === p.id) {
+      const aim = this.stoneButton.release();
+      if (this.stonesUsable && !this.paused) this.pendingThrow = this.throwTarget(aim);
       return;
     }
     if (this.joystick.pointerId === p.id) this.joystick.end();
@@ -423,14 +489,20 @@ export class GameScene extends Phaser.Scene {
     if (!this.paused && !this.dialog) {
       if (this.sim.status === 'caught' && this.restartAt !== null && time >= this.restartAt) {
         this.restartAt = null;
-        this.sim.restartFromCheckpoint();
+        const events = this.sim.restartFromCheckpoint();
         this.world.resetEffects();
+        for (const e of events) this.onSimEvent(e);
+        this.updatePingText();
         this.prevPlayer = { x: this.sim.player.x, y: this.sim.player.y };
         this.centerCamera(true);
       }
       this.pulse.update(time);
       const input = this.currentInput();
-      if (input.moveX !== 0 || input.moveY !== 0) this.hasMoved = true;
+      const mag = Math.hypot(input.moveX, input.moveY);
+      if (mag >= TUNING.player.deadZone) {
+        this.hasMoved = true;
+        this.facing = { x: input.moveX / mag, y: input.moveY / mag };
+      }
       if (ticks === null) {
         this.loop.advance(delta, () => this.stepSim(input));
       } else {
@@ -456,7 +528,21 @@ export class GameScene extends Phaser.Scene {
     this.updateChargeSound(charge);
     this.updateHeartbeat(time);
     this.updateCatchFx(time);
-    this.world.draw(time, this.renderPlayer, charge);
+    this.updateWorldSounds(time);
+    const sim = this.sim;
+    const aim = this.stoneButton.pointerId !== null ? this.throwTarget(this.stoneButton.aim) : null;
+    const state: DrawState = {
+      player: this.renderPlayer,
+      hidden: sim.player.hidden,
+      charge,
+      checkpoint: sim.checkpoint,
+      flood: sim.floodLevel,
+      itemPresent: (id) => sim.isItemPresent(id),
+      leverPulled: (i) => sim.isLeverPulled(i),
+      lockOpen: (tx, ty) => !sim.grid.isSolid(tx, ty),
+      aim,
+    };
+    this.world.draw(time, state);
     this.drawHud(time);
     if (!this.capture) this.checkGlowCost(delta);
   }
@@ -466,10 +552,13 @@ export class GameScene extends Phaser.Scene {
     let tickInput: TickInput = input;
     if (this.bot) {
       tickInput = this.bot.nextInput(this.sim);
-    } else if (this.pendingPing !== null) {
-      tickInput = { ...input, ping: { charge: this.pendingPing } };
+    } else {
+      if (this.pendingPing !== null)
+        tickInput = { ...tickInput, ping: { charge: this.pendingPing } };
+      if (this.pendingThrow !== null) tickInput = { ...tickInput, throw: this.pendingThrow };
     }
     this.pendingPing = null;
+    this.pendingThrow = null;
     if (tickInput.moveX !== 0 || tickInput.moveY !== 0) this.hasMoved = true;
     for (const e of this.sim.step(tickInput)) this.onSimEvent(e);
   }
@@ -515,24 +604,71 @@ export class GameScene extends Phaser.Scene {
       case 'ping':
         this.hasPinged = true;
         this.onPing(e, first);
-        this.updatePingText(this.sim.level.data.par);
+        this.updatePingText();
         break;
       case 'ping-denied':
         audio.denied();
         break;
       case 'footstep':
         if (e.who === 'player') {
-          audio.playerStep(e.radius <= 0.6 ? 'sneak' : e.radius <= 2 ? 'walk' : 'run');
+          const pace = this.sim.player.pace;
+          audio.playerStep(pace === 'run' ? 'run' : pace === 'walk' ? 'walk' : 'sneak', e.water);
         } else {
-          audio.creatureStep(e.x, e.y, e.alerted);
+          audio.creatureStep(e.x, e.y, e.alerted, e.kind, e.water);
         }
         break;
       case 'creature-alerted':
-        audio.creatureAlert(e.x, e.y);
+        if (e.woke) {
+          audio.sleeperWake(
+            this.sim.creatures[e.creatureId]?.x ?? e.x,
+            this.sim.creatures[e.creatureId]?.y ?? e.y,
+          );
+          haptics.medium();
+        } else {
+          audio.creatureAlert(e.x, e.y);
+        }
         break;
       case 'creature-revealed':
         audio.creatureRevealed(e.x, e.y);
         if (Math.hypot(e.x - this.sim.player.x, e.y - this.sim.player.y) < 5) haptics.light();
+        break;
+      case 'creature-breath':
+        audio.sleeperBreath(e.x, e.y);
+        break;
+      case 'fake-ping':
+        audio.fakePing(e.x, e.y);
+        break;
+      case 'mimic-call':
+        audio.exitCall(e.x, e.y);
+        break;
+      case 'stone-thrown':
+        audio.stoneThrow();
+        haptics.light();
+        this.updatePingText();
+        break;
+      case 'stone-landed':
+        audio.stoneLand(e.x, e.y);
+        break;
+      case 'pickup':
+        audio.pickup(e.kind);
+        haptics.light();
+        this.updatePingText();
+        break;
+      case 'lever':
+        audio.lever(e.x, e.y);
+        haptics.heavy();
+        break;
+      case 'unlocked':
+        audio.unlockDoor();
+        haptics.medium();
+        this.updatePingText();
+        break;
+      case 'doors-changed':
+        for (const [tx, ty] of e.opened) audio.doorOpen(tx + 0.5, ty + 0.5);
+        break;
+      case 'checkpoint':
+        audio.checkpoint();
+        haptics.medium();
         break;
       case 'caught':
         this.onCaught();
@@ -541,6 +677,8 @@ export class GameScene extends Phaser.Scene {
         haptics.medium();
         audio.escaped();
         audio.setTension(0);
+        audio.setFlood(0);
+        if (!this.capture) completeLevel(this.levelIndex, LEVELS.length);
         this.joystick.end();
         this.time.delayedCall(450, () => this.showResult());
         break;
@@ -593,6 +731,35 @@ export class GameScene extends Phaser.Scene {
     }));
   }
 
+  /** Sounds that depend on where you are: the exit's bell, a firefly's hum, the flood's roar. */
+  private updateWorldSounds(now: number): void {
+    const p = this.renderPlayer;
+    const playing = this.sim.status === 'playing' && !this.paused && !this.dialog;
+    const exit = this.sim.level.exit;
+    if (playing && now >= this.nextExitCallAt) {
+      this.nextExitCallAt = now + EXIT_CALL_MS;
+      if (Math.hypot(exit.x - p.x, exit.y - p.y) < 14) {
+        audio.exitCall(exit.x, exit.y);
+        this.world.exitCall(now);
+      }
+    }
+    let hum = 0;
+    let pan = 0;
+    for (const item of this.sim.level.items) {
+      if (item.kind !== 'firefly' || !this.sim.isItemPresent(item.id)) continue;
+      const dx = item.tx + 0.5 - p.x;
+      const d = Math.hypot(dx, item.ty + 0.5 - p.y);
+      const v = clamp01(1 - d / 5);
+      if (v > hum) {
+        hum = v;
+        pan = dx / 3;
+      }
+    }
+    audio.setFireflyHum(playing ? hum * hum : 0, pan);
+    const flood = this.sim.floodLevel;
+    audio.setFlood(playing && flood !== null ? clamp01(1 - (flood - p.y) / 8) : 0);
+  }
+
   private onCaught(): void {
     haptics.caught();
     this.time.delayedCall(140, () => haptics.heavy());
@@ -632,7 +799,7 @@ export class GameScene extends Phaser.Scene {
     if (this.sim.status === 'playing') {
       for (const c of this.sim.creatures) {
         const d = Math.hypot(c.x - this.sim.player.x, c.y - this.sim.player.y);
-        const hunting = c.mode === 'alerted' || c.mode === 'searching';
+        const hunting = c.mode === 'alerted' || c.mode === 'searching' || c.mode === 'tracking';
         const v = hunting
           ? clamp01((HEART_RANGE - d) / (HEART_RANGE - 1.2))
           : 0.55 * clamp01((HEART_RANGE_CALM - d) / (HEART_RANGE_CALM - 1));
@@ -760,6 +927,8 @@ export class GameScene extends Phaser.Scene {
 
     this.joystick.draw(g);
     this.pulse.draw(g, now, this.sim.pingCooldown / TUNING.pulse.cooldownTicks);
+    if (this.stonesUsable) this.stoneButton.draw(g, this.sim.stonesCarried);
+    else if (this.stoneButton.pointerId !== null) this.stoneButton.cancel();
   }
 
   // Dialogs & lifecycle --------------------------------------------------------------------------
@@ -773,6 +942,7 @@ export class GameScene extends Phaser.Scene {
     this.closeDialog();
     this.joystick.end();
     if (this.pulse.pointerId !== null) this.pulse.release(this.now);
+    this.stoneButton.cancel();
     this.dialog = new Dialog(this, this.hudLayer, {
       viewW: this.viewW,
       viewH: this.viewH,
@@ -799,7 +969,8 @@ export class GameScene extends Phaser.Scene {
     };
     const buttons: DialogButton[] = [
       { label: 'Resume', action: () => this.resume() },
-      { label: 'Restart level', action: () => this.scene.restart() },
+      { label: 'Restart level', action: () => this.startLevel(this.levelIndex) },
+      { label: 'Choose level', action: () => this.openLevels() },
       { label: `Sound effects: ${onOff(prefs.sound)}`, action: toggle({ sound: !prefs.sound }) },
       { label: `Music: ${onOff(prefs.music)}`, action: toggle({ music: !prefs.music }) },
       { label: `Vibration: ${onOff(prefs.haptics)}`, action: toggle({ haptics: !prefs.haptics }) },
@@ -807,6 +978,20 @@ export class GameScene extends Phaser.Scene {
     ];
     if (isNative()) buttons.push({ label: 'Leave Echo', action: () => exitApp() });
     this.openDialog('pause', 'Paused', [], buttons);
+  }
+
+  /** The levels you have unlocked (the full level map comes in milestone 6). */
+  private openLevels(): void {
+    const buttons: DialogButton[] = LEVELS.slice(0, campaign.unlocked + 1).map((l, i) => ({
+      label: `${i + 1} · ${l.data.name}`,
+      action: () => this.startLevel(i),
+    }));
+    buttons.push({ label: 'Back', action: () => this.openPause() });
+    this.openDialog('levels', 'Choose level', [], buttons);
+  }
+
+  private startLevel(index: number): void {
+    this.scene.restart({ level: index } satisfies GameSceneData);
   }
 
   private resume(): void {
@@ -820,10 +1005,18 @@ export class GameScene extends Phaser.Scene {
     const time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const par = this.sim.level.data.par;
     const lines = [`Time ${time}   ·   Pings ${this.sim.pingsUsed} (par ${par})`];
+    const flies = this.sim.level.items.filter((i) => i.kind === 'firefly').length;
+    if (flies > 0) lines.push(`Fireflies ${this.sim.firefliesCollected} of ${flies}`);
     if (this.sim.caughtCount > 0) lines.push(`Caught ${this.sim.caughtCount}×`);
-    this.openDialog('result', 'Escaped', lines, [
-      { label: 'Play again', action: () => this.scene.restart() },
-    ]);
+    const next = this.levelIndex + 1;
+    const buttons: DialogButton[] = [];
+    if (next < LEVELS.length) {
+      buttons.push({ label: 'Next level', action: () => this.startLevel(next) });
+    } else {
+      lines.push('', 'You escaped the Caves.', 'More of the deep is on its way.');
+    }
+    buttons.push({ label: 'Play again', action: () => this.startLevel(this.levelIndex) });
+    this.openDialog('result', next < LEVELS.length ? 'Escaped' : 'Zone 1 complete', lines, buttons);
   }
 
   private onAppPause(): void {
@@ -842,6 +1035,7 @@ export class GameScene extends Phaser.Scene {
 
   private onBack(): void {
     if (this.dialogKind === 'pause') this.resume();
+    else if (this.dialogKind === 'levels') this.openPause();
     else if (this.dialogKind === null) this.openPause();
   }
 }

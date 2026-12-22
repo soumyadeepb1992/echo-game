@@ -14,3 +14,20 @@ describe('settings', () => {
     });
   });
 });
+
+import { sanitizeCampaign } from '../../src/services/campaign';
+
+describe('campaign save', () => {
+  it('starts at level 1 with nothing saved', () => {
+    expect(sanitizeCampaign(null, 5)).toEqual({ unlocked: 0, current: 0 });
+  });
+
+  it('keeps a save inside the levels that exist', () => {
+    expect(sanitizeCampaign({ unlocked: 9, current: 7 }, 5)).toEqual({ unlocked: 4, current: 4 });
+    expect(sanitizeCampaign({ unlocked: 2, current: 3 }, 5)).toEqual({ unlocked: 2, current: 2 });
+    expect(sanitizeCampaign({ unlocked: -1, current: 'x' }, 5)).toEqual({
+      unlocked: 0,
+      current: 0,
+    });
+  });
+});

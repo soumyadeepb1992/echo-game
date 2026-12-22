@@ -14,13 +14,17 @@ const DPR = 2.625;
 
 /** Each shot: a name and the capture-mode query (see src/game/debug/capture.ts). */
 const SHOTS = [
-  { name: '01-first-ping-sweep', query: 'bot&seed=shot&at=ping:1&hold=20&freeze' },
-  { name: '02-first-ping-lit', query: 'bot&seed=shot&at=ping:1&hold=60&freeze' },
-  { name: '03-big-ping-hall', query: 'bot&seed=shot&at=ping:2&hold=36' },
-  { name: '04-heartbeat', query: 'bot=caught&seed=shot&at=tick:150&hold=60' },
-  { name: '05-caught', query: 'bot=caught&seed=shot&at=status:caught&hold=6' },
-  { name: '06-escaped', query: 'bot&seed=shot&at=status:escaped&hold=80' },
-  { name: '07-pause-menu', query: 'bot&seed=shot&at=ping:1&hold=30&pause' },
+  { name: '01-first-ping-sweep', query: 'level=1&bot&seed=shot&at=ping:1&hold=20&freeze' },
+  { name: '02-first-ping-lit', query: 'level=1&bot&seed=shot&at=ping:1&hold=60&freeze' },
+  { name: '03-big-ping-hall', query: 'level=3&bot&seed=shot&at=ping:2&hold=36' },
+  { name: '04-heartbeat', query: 'level=3&bot=caught&seed=shot&at=tick:150&hold=60' },
+  { name: '05-caught', query: 'level=3&bot=caught&seed=shot&at=status:caught&hold=6' },
+  { name: '06-escaped', query: 'level=1&bot&seed=shot&at=status:escaped&hold=80' },
+  { name: '07-pause-menu', query: 'level=1&bot&seed=shot&at=ping:1&hold=30&pause' },
+  { name: '08-sleeper', query: 'level=2&bot&seed=shot&at=ping:1&hold=40' },
+  { name: '09-moss-and-stones', query: 'level=4&bot&seed=shot&at=ping:1&hold=50' },
+  { name: '10-stone-lands', query: 'level=4&bot&seed=shot&at=throw:1&hold=36' },
+  { name: '11-two-hunters', query: 'level=5&bot&seed=shot&at=throw:2&hold=40' },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });

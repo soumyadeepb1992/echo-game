@@ -36,6 +36,8 @@ export class AudioEngine {
   private nextDripAt = 0;
   private chargeOsc: OscillatorNode | null = null;
   private chargeGain: GainNode | null = null;
+  private flood: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+  private hum: { gain: GainNode; pan: StereoPannerNode } | null = null;
   private listenerX = 0;
   private listenerY = 0;
   private muted = false;
@@ -470,11 +472,15 @@ export class AudioEngine {
     this.chargeGain = null;
   }
 
-  playerStep(pace: 'sneak' | 'walk' | 'run'): void {
+  playerStep(pace: 'sneak' | 'walk' | 'run', water = false): void {
     const ctx = this.ready();
     if (!ctx) return;
     const t = ctx.currentTime;
     this.stepFlip = !this.stepFlip;
+    if (water) {
+      this.splash(this.out(this.stepFlip ? -0.08 : 0.08, 1, 0.3), t, pace === 'run' ? 1.3 : 1);
+      return;
+    }
     const [freq, gain] = pace === 'sneak' ? [700, 1] : pace === 'walk' ? [1000, 2.2] : [1500, 4];
     const dest = this.out(this.stepFlip ? -0.08 : 0.08, 1, 0.1);
     const f = freq * (this.stepFlip ? 1 : 0.88);
@@ -483,16 +489,86 @@ export class AudioEngine {
     this.burst(dest, 'bandpass', 2200, 1.5, t, 0.025, gain * 0.35);
   }
 
-  creatureStep(x: number, y: number, alerted: boolean): void {
+  /** A splash: water underfoot is loud (spec 5). */
+  private splash(dest: AudioNode, t: number, k: number): void {
+    this.burst(dest, 'bandpass', 1300, 0.9, t, 0.16, 2.4 * k, 700);
+    this.burst(dest, 'highpass', 3500, 0.7, t + 0.02, 0.12, 0.5 * k);
+    this.tone(dest, 'sine', 520, 900, t + 0.03, 0.06, 0.15 * k);
+  }
+
+  /**
+   * A creature's footstep. Each kind sounds different (spec 4): the Listener pads, a rushing
+   * Sleeper scrabbles, the Stalker drags, the Mimic's steps have a faint metallic ring.
+   */
+  creatureStep(
+    x: number,
+    y: number,
+    alerted: boolean,
+    kind: 'listener' | 'sleeper' | 'stalker' | 'mimic' = 'listener',
+    water = false,
+  ): void {
     const ctx = this.ready();
     if (!ctx) return;
     const s = this.spatial(x, y);
     if (s.gain < 0.03) return;
     const t = ctx.currentTime;
     const dest = this.out(s.pan, s.gain * (alerted ? 1.5 : 1), 0.4);
-    this.burst(dest, 'lowpass', 650, 1, t, 0.12, 3.2);
-    this.tone(dest, 'sine', 95, 60, t, 0.12, 0.3);
-    this.tone(dest, 'triangle', 210, 140, t, 0.08, 0.9);
+    if (water) this.splash(dest, t, 0.8);
+    switch (kind) {
+      case 'sleeper':
+        this.burst(dest, 'lowpass', 900, 1, t, 0.06, 3);
+        this.burst(dest, 'lowpass', 800, 1, t + 0.07, 0.06, 2.6);
+        this.tone(dest, 'triangle', 240, 150, t, 0.06, 0.8);
+        break;
+      case 'stalker':
+        // A slow drag across the floor.
+        this.burst(dest, 'bandpass', 420, 2, t, 0.22, 3.6, 950);
+        this.tone(dest, 'triangle', 180, 120, t, 0.1, 0.6);
+        break;
+      default:
+        this.burst(dest, 'lowpass', 650, 1, t, 0.12, 3.2);
+        this.tone(dest, 'sine', 95, 60, t, 0.12, 0.3);
+        this.tone(dest, 'triangle', 210, 140, t, 0.08, 0.9);
+        if (kind === 'mimic') this.tone(dest, 'sine', 1240, 1180, t, 0.18, 0.05);
+    }
+  }
+
+  /** A Sleeper breathing in its sleep: a slow, low hiss you can follow by ear. */
+  sleeperBreath(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    if (s.gain < 0.03) return;
+    const t = ctx.currentTime;
+    const dest = this.out(s.pan, s.gain, 0.3);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(420, t);
+    f.frequency.linearRampToValueAtTime(700, t + 0.7);
+    f.frequency.linearRampToValueAtTime(380, t + 1.5);
+    f.Q.value = 1.4;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.4, t + 0.7);
+    env.gain.linearRampToValueAtTime(0.0001, t + 1.5);
+    src.connect(f).connect(env).connect(dest);
+    src.start(t, 0.3);
+    src.stop(t + 1.6);
+    this.tone(dest, 'sine', 92, 80, t + 0.1, 1.2, 0.1, 0.5);
+  }
+
+  /** A Sleeper woke: a short, rising shriek. */
+  sleeperWake(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    const t = ctx.currentTime;
+    const dest = this.out(s.pan, Math.max(0.35, s.gain), 0.6);
+    this.tone(dest, 'sawtooth', 520, 1500, t, 0.3, 0.5, 0.02);
+    this.tone(dest, 'sawtooth', 535, 1450, t, 0.3, 0.4, 0.02);
+    this.burst(dest, 'bandpass', 1800, 3, t, 0.3, 3, 3200);
   }
 
   /** "It heard you": two dry clicks and a low growl from the creature's direction. */
@@ -555,6 +631,180 @@ export class AudioEngine {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
       this.tone(dest, 'sine', f, f, t + i * 0.09, 0.9, 0.12, 0.01),
     );
+  }
+
+  /** A stone leaves your hand. */
+  stoneThrow(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.burst(this.out(0, 1, 0.1), 'bandpass', 700, 1.2, t, 0.22, 1.8, 2600);
+  }
+
+  /** A stone lands: a sharp clack that rings round the cave (the noise that lures creatures). */
+  stoneLand(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    const t = ctx.currentTime;
+    const dest = this.out(s.pan, Math.max(0.3, s.gain), 0.8);
+    const echo = ctx.createGain();
+    echo.gain.value = 0.4;
+    dest.connect(echo).connect(this.echoDelay as DelayNode);
+    this.burst(dest, 'bandpass', 1900, 4, t, 0.05, 8);
+    this.burst(dest, 'bandpass', 2700, 5, t + 0.07, 0.04, 4.5);
+    this.tone(dest, 'triangle', 820, 600, t, 0.06, 0.9);
+  }
+
+  pickup(kind: 'stone' | 'key' | 'firefly'): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const dest = this.out(0, 1, 0.4);
+    if (kind === 'stone') {
+      this.burst(dest, 'bandpass', 2400, 5, t, 0.03, 5);
+      this.burst(dest, 'bandpass', 1800, 5, t + 0.06, 0.03, 3.6);
+    } else if (kind === 'key') {
+      [1800, 2400, 3100].forEach((f, i) =>
+        this.tone(dest, 'triangle', f, f * 0.98, t + i * 0.05, 0.25, 0.1),
+      );
+    } else {
+      this.tone(dest, 'sine', 1200, 1650, t, 0.35, 0.25, 0.02);
+      this.tone(dest, 'sine', 2400, 3300, t + 0.08, 0.4, 0.1, 0.02);
+    }
+  }
+
+  /** A lever: a heavy metal clank, loud on purpose (spec 5). */
+  lever(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    const t = ctx.currentTime;
+    const dest = this.out(s.pan, Math.max(0.5, s.gain), 0.7);
+    this.tone(dest, 'square', 190, 120, t, 0.16, 0.45);
+    this.burst(dest, 'bandpass', 1400, 8, t, 0.3, 7.5);
+    this.tone(dest, 'sine', 2950, 2900, t, 0.5, 0.2);
+  }
+
+  /** A door grinds open. */
+  doorOpen(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    const t = ctx.currentTime + 0.15;
+    const dest = this.out(s.pan, Math.max(0.3, s.gain), 0.6);
+    this.burst(dest, 'bandpass', 300, 1.5, t, 0.9, 2.2, 900);
+    this.burst(dest, 'lowpass', 500, 1, t + 0.85, 0.15, 3);
+  }
+
+  /** A key turns in a lock. */
+  unlockDoor(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const dest = this.out(0, 1, 0.3);
+    this.burst(dest, 'bandpass', 3000, 6, t, 0.03, 2.8);
+    this.burst(dest, 'bandpass', 1500, 6, t + 0.09, 0.05, 3.2);
+  }
+
+  /** A checkpoint beacon lights: a warm, calm chord. */
+  checkpoint(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const dest = this.out(0, 1, 0.8);
+    [392, 587.33, 783.99].forEach((f, i) =>
+      this.tone(dest, 'sine', f, f, t + i * 0.06, 1.3, 0.1, 0.05),
+    );
+  }
+
+  /** Something lies to you: a ping from somewhere else, slightly off-key (the Mimic). */
+  fakePing(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    const t = ctx.currentTime;
+    const dest = this.out(s.pan, Math.max(0.5, s.gain), 0.8);
+    this.tone(dest, 'sine', 1640, 1080, t, 0.4, 0.8);
+    this.tone(dest, 'sine', 1700, 1120, t, 0.4, 0.3);
+    this.burst(dest, 'highpass', 3200, 0.7, t, 0.018, 0.2);
+  }
+
+  /** The exit's call: a soft bell every few seconds. The Mimic imitates it (spec 4). */
+  exitCall(x: number, y: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = this.spatial(x, y);
+    if (s.gain < 0.02) return;
+    const t = ctx.currentTime;
+    const dest = this.out(s.pan, s.gain, 0.9);
+    this.tone(dest, 'sine', 880, 878, t, 1.4, 0.18, 0.01);
+    this.tone(dest, 'sine', 1320, 1318, t, 1.0, 0.08, 0.01);
+    this.tone(dest, 'sine', 1760, 1755, t, 0.7, 0.05, 0.01);
+  }
+
+  /** The rising flood: a roar that grows as the water gets closer (0 = none). */
+  setFlood(level: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const k = clamp01(level);
+    if (!this.flood) {
+      if (k === 0 || !this.ready()) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 600;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src
+        .connect(filter)
+        .connect(gain)
+        .connect(this.sfx as GainNode);
+      src.start();
+      this.flood = { gain, filter };
+    }
+    const now = ctx.currentTime;
+    this.flood.gain.gain.setTargetAtTime(0.3 * k, now, 0.2);
+    this.flood.filter.frequency.setTargetAtTime(500 + 1500 * k, now, 0.2);
+  }
+
+  /** A firefly's faint hum when you are near one (0 = none; pan -1..1). */
+  setFireflyHum(level: number, pan: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const k = clamp01(level);
+    if (!this.hum) {
+      if (k === 0 || !this.ready()) return;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const p = ctx.createStereoPanner();
+      gain.connect(p).connect(this.sfx as GainNode);
+      for (const [f, v] of [
+        [1180, 0.5],
+        [1187, 0.5],
+        [2365, 0.2],
+      ] as const) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.value = v;
+        o.connect(g).connect(gain);
+        o.start();
+      }
+      this.hum = { gain, pan: p };
+    }
+    const now = ctx.currentTime;
+    this.hum.gain.gain.setTargetAtTime(0.02 * k, now, 0.15);
+    this.hum.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.1);
+  }
+
+  /** You slip into a hiding alcove: a soft hush. */
+  hide(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.burst(this.out(0, 1, 0.2), 'highpass', 2500, 0.7, ctx.currentTime, 0.3, 0.25, 5000);
   }
 
   /** The cooldown isn't over yet: a dull, muted tick. */
