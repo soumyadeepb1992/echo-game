@@ -63,6 +63,7 @@ export type SimEvent =
   | {
       readonly type: 'creature-revealed';
       readonly creatureId: number;
+      readonly pulseId: number;
       readonly x: number;
       readonly y: number;
     }
@@ -248,7 +249,13 @@ export class Simulation {
         if (Math.hypot(c.x - pulse.x, c.y - pulse.y) > reach) continue;
         if (!lineOfSight(this.grid, pulse.x, pulse.y, c.x, c.y)) continue;
         pulse.revealedCreatures.add(c.id);
-        events.push({ type: 'creature-revealed', creatureId: c.id, x: c.x, y: c.y });
+        events.push({
+          type: 'creature-revealed',
+          creatureId: c.id,
+          pulseId: pulse.id,
+          x: c.x,
+          y: c.y,
+        });
       }
       return ring < pulse.revealRadius;
     });

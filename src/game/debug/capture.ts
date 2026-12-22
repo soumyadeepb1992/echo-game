@@ -1,0 +1,125 @@
+import type { BotStep } from '../../sim/level';
+
+/**
+ * Capture mode for automated screenshots (spec 13.4, milestone 3 review). Only active on the web
+ * build when the URL has `?bot`; the app never has URL parameters.
+ *
+ * The scene then runs on a virtual clock, so captures don't depend on how fast the machine draws:
+ * it fast-forwards to a moment, plays `hold` frames at exactly 60 fps, and then stops.
+ *
+ * - `bot` plays the level's bot route; `bot=caught` plays a route that walks into the Listener.
+ * - `seed=x` fixes the seed.
+ * - `at=tick:N`, `at=ping:N` (after the N-th ping) or `at=status:caught` picks the moment.
+ * - `hold=F` frames to play after the moment (default 0); `freeze` stops the simulation at the
+ *   moment while the effects keep playing.
+ * - The page exposes `window.__echo`; `done` turns true once the picture is ready.
+ */
+export interface CaptureState {
+  tick: number;
+  frame: number;
+  status: string;
+  pings: number;
+  done: boolean;
+  renderer: string;
+  walls: { pieces: number; runs: number };
+  now: number;
+}
+
+export type CaptureMoment =
+  | { readonly kind: 'tick'; readonly value: number }
+  | { readonly kind: 'ping'; readonly value: number }
+  | { readonly kind: 'status'; readonly value: string };
+
+export interface CaptureConfig {
+  readonly route: 'level' | 'caught';
+  readonly seed: string | null;
+  readonly at: CaptureMoment | null;
+  readonly hold: number;
+  readonly freeze: boolean;
+}
+
+/** Ticks simulated per frame while fast-forwarding to the moment. */
+export const CAPTURE_FAST_TICKS = 30;
+
+export const CAUGHT_ROUTE: readonly BotStep[] = [
+  { do: 'ping' },
+  { do: 'goto', to: [3, 17], pace: 'walk' },
+  { do: 'goto', to: [3, 14], pace: 'walk' },
+  { do: 'ping', charge: 1 },
+  { do: 'goto', to: [3, 12], pace: 'run' },
+  { do: 'goto', to: [5, 11], pace: 'run' },
+  { do: 'wait', ticks: 600 },
+];
+
+function parseMoment(raw: string | null): CaptureMoment | null {
+  if (!raw) return null;
+  const [kind, value = ''] = raw.split(':');
+  if (kind === 'tick' || kind === 'ping') return { kind, value: Number(value) };
+  if (kind === 'status') return { kind, value };
+  return null;
+}
+
+export function readCaptureConfig(): CaptureConfig | null {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  if (!q.has('bot')) return null;
+  return {
+    route: q.get('bot') === 'caught' ? 'caught' : 'level',
+    seed: q.get('seed'),
+    at: parseMoment(q.get('at')),
+    hold: Number(q.get('hold') ?? 0),
+    freeze: q.has('freeze'),
+  };
+}
+
+export function momentReached(
+  at: CaptureMoment | null,
+  sim: { tick: number; pingsUsed: number; status: string },
+): boolean {
+  if (!at) return true;
+  switch (at.kind) {
+    case 'tick':
+      return sim.tick >= at.value;
+    case 'ping':
+      return sim.pingsUsed >= at.value;
+    case 'status':
+      return sim.status === at.value;
+  }
+}
+
+/**
+ * The virtual clock: main.ts feeds Phaser `next` ms per frame instead of real time, and the
+ * scene sets `next` for the following frame (long frames while fast-forwarding, 0 when done).
+ */
+export const captureClock = { next: 1000 / 60 };
+
+type LoopCallback = (time: number, delta: number) => void;
+
+/**
+ * Replace the game loop's real time with the virtual clock. The scene is created before Phaser
+ * starts its loop (which installs the callback), so both the current callback and `start` are
+ * wrapped. Safe to call again.
+ */
+export function useVirtualClock(loop: {
+  callback: LoopCallback;
+  start: (callback: LoopCallback) => void;
+}): void {
+  const tagged = loop as { __virtual?: boolean };
+  if (tagged.__virtual) return;
+  tagged.__virtual = true;
+  let time = 0;
+  const wrap =
+    (real: LoopCallback): LoopCallback =>
+    () => {
+      const delta = captureClock.next;
+      time += delta;
+      real(time, delta);
+    };
+  loop.callback = wrap(loop.callback);
+  const start = loop.start.bind(loop);
+  loop.start = (callback) => start(wrap(callback));
+}
+
+export function publishCaptureState(state: CaptureState): void {
+  (window as unknown as { __echo?: CaptureState }).__echo = state;
+}

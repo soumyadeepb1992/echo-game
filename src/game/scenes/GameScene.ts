@@ -1,18 +1,33 @@
 import Phaser from 'phaser';
 import { LEVELS } from '../../levels';
+import { audio } from '../../services/audio';
 import {
   exitApp,
   haptics,
   isNative,
   keepScreenAwake,
   listenToLifecycle,
+  soundMode,
 } from '../../services/platform';
-import { FixedTimestep } from '../../sim/fixedTimestep';
+import { prefs } from '../../services/prefs';
+import { BotDriver } from '../../sim/bot';
+import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
 import { TUNING } from '../../sim/tuning';
 import type { Vec2 } from '../../sim/vec';
+import {
+  CAPTURE_FAST_TICKS,
+  CAUGHT_ROUTE,
+  captureClock,
+  momentReached,
+  publishCaptureState,
+  readCaptureConfig,
+  useVirtualClock,
+  type CaptureConfig,
+} from '../debug/capture';
 import { Joystick } from '../input/Joystick';
 import { PulseButton } from '../input/PulseButton';
+import { createTextures, TEX } from '../render/textures';
 import { WorldRenderer } from '../render/WorldRenderer';
 import { Dialog, type DialogButton } from '../ui/Dialog';
 import { COLORS, FONT } from '../ui/theme';
@@ -23,12 +38,23 @@ const TILES_ACROSS = 9;
 /** Where the player sits vertically (0 = top): a little high, as the thumbs cover the bottom. */
 const PLAYER_SCREEN_Y = 0.44;
 const RESTART_AFTER_CATCH_MS = 650;
+/** Heartbeat (spec 7, 8): an alerted creature within this many tiles starts it. */
+const HEART_RANGE = 8;
+/** A patrolling creature this close also raises the heartbeat, more gently. */
+const HEART_RANGE_CALM = 3.5;
+const BEAT_SLOW_MS = 1150;
+const BEAT_FAST_MS = 400;
+/** Frames slower than this on average turn the glow blur off (the most expensive effect). */
+const GLOW_MIN_FPS = 48;
 
 type DialogKind = 'pause' | 'result';
 
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
 /**
- * Milestone 2: the first playable slice. Runs the pure simulation on a fixed timestep and draws
- * it with simple Neon Sonar graphics. Controls: floating joystick (anywhere) + Pulse button.
+ * The game. Runs the pure simulation on a fixed timestep and draws it in the Neon Sonar style,
+ * with sound and haptics designed together (milestone 3 feel pass).
+ * Controls: floating joystick (anywhere) + Pulse button.
  */
 export class GameScene extends Phaser.Scene {
   private rs = 1;
@@ -44,9 +70,19 @@ export class GameScene extends Phaser.Scene {
   private worldLayer!: Phaser.GameObjects.Container;
   private hudLayer!: Phaser.GameObjects.Container;
   private hudGraphics!: Phaser.GameObjects.Graphics;
+  private vignette!: Phaser.GameObjects.Image;
+  private staticFx!: Phaser.GameObjects.TileSprite;
   private flash!: Phaser.GameObjects.Rectangle;
   private pingText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
+  private soundNote!: Phaser.GameObjects.Text;
+  private titleText!: Phaser.GameObjects.Text;
+  // Timed HUD effects, driven by game time (not tweens) so captures are exact.
+  private startedAt: number | null = null;
+  private hintFadeAt: number | null = null;
+  private flashAt = -Infinity;
+  private flashStrength = 0;
+  private zoomAt = -Infinity;
   private joystick = new Joystick();
   private pulse = new PulseButton(0, 0);
   private pauseButton = { x: 0, y: 0, r: 26 };
@@ -60,7 +96,24 @@ export class GameScene extends Phaser.Scene {
   private restartAt: number | null = null;
   private hasMoved = false;
   private hasPinged = false;
+  private charging = false;
   private now = 0;
+  /** This frame's length in ms (virtual in capture mode). */
+  private frameDelta = 16;
+  // Heartbeat and catch effects.
+  private heart = 0;
+  private nextBeatAt = 0;
+  private lastBeatAt = -Infinity;
+  private caughtAt = -Infinity;
+  private barrel: Phaser.Filters.Barrel | null = null;
+  // Automatic quality check for the glow blur.
+  private frameTimes: number[] = [];
+  private glowCheckAt = 0;
+  // Capture mode (web screenshots only).
+  private capture: CaptureConfig | null = null;
+  private bot: BotDriver | null = null;
+  private captureFrame = 0;
+  private captureMomentAt: number | null = null;
 
   constructor() {
     super('Game');
@@ -73,10 +126,23 @@ export class GameScene extends Phaser.Scene {
     this.safe = readSafeArea();
     this.tile = this.viewW / TILES_ACROSS;
     this.now = this.time.now;
+    createTextures(this);
 
     const level = LEVELS[0];
     if (!level) throw new Error('no levels');
-    this.sim = new Simulation(level, `${level.data.id}:${Date.now()}`);
+    this.capture = readCaptureConfig();
+    if (this.capture) {
+      useVirtualClock(this.game.loop);
+      captureClock.next = this.capture.at ? TICK_MS * CAPTURE_FAST_TICKS : TICK_MS;
+      haptics.enabled = false; // browsers refuse vibration before a real tap
+    }
+    this.captureFrame = 0;
+    this.captureMomentAt = null;
+    const seed = this.capture?.seed ?? `${level.data.id}:${Date.now()}`;
+    this.sim = new Simulation(level, seed);
+    this.bot = this.capture
+      ? new BotDriver(this.capture.route === 'caught' ? CAUGHT_ROUTE : level.data.botRoute)
+      : null;
     this.loop = new FixedTimestep();
     this.prevPlayer = { x: this.sim.player.x, y: this.sim.player.y };
     this.renderPlayer = { ...this.prevPlayer };
@@ -87,6 +153,14 @@ export class GameScene extends Phaser.Scene {
     this.pendingPing = null;
     this.hasMoved = false;
     this.hasPinged = false;
+    this.charging = false;
+    this.startedAt = null;
+    this.hintFadeAt = null;
+    this.flashAt = -Infinity;
+    this.zoomAt = -Infinity;
+    this.heart = 0;
+    this.caughtAt = -Infinity;
+    this.lastBeatAt = -Infinity;
     this.joystick = new Joystick();
 
     // Two cameras: the world camera follows the player; the HUD camera stays still.
@@ -100,13 +174,15 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setZoom(this.rs);
     hudCam.ignore(this.worldLayer);
+    this.setupFilters();
 
-    this.world = new WorldRenderer(this, this.worldLayer, this.tile, level.exit);
+    this.world = new WorldRenderer(this, this.worldLayer, this.tile, level.exit, this.rs);
     this.createHud(level.data.name, level.data.par);
     this.createInput();
     this.centerCamera(true);
 
     keepScreenAwake(true);
+    void this.checkSoundMode(true);
     const unlisten = listenToLifecycle({
       onPause: () => this.onAppPause(),
       onResume: () => this.onAppResume(),
@@ -119,8 +195,21 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unlisten();
       keepScreenAwake(false);
+      audio.chargeStop();
+      audio.setTension(0);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
     });
+  }
+
+  /** The catch distortion uses a WebGL filter; without WebGL the game still looks right. */
+  private setupFilters(): void {
+    this.barrel = null;
+    this.frameTimes = [];
+    this.glowCheckAt = this.now + 2500;
+    if (this.renderer.type !== Phaser.WEBGL) return;
+    const cam = this.cameras.main;
+    this.barrel = cam.filters?.external.addBarrel(1) ?? null;
+    if (this.barrel) this.barrel.active = false;
   }
 
   // HUD ------------------------------------------------------------------------------------------
@@ -144,19 +233,45 @@ export class GameScene extends Phaser.Scene {
 
   private createHud(name: string, par: number): void {
     const { top, bottom, left, right } = this.safe;
+
+    // Heartbeat vignette and catch static sit under the controls.
+    this.vignette = this.add
+      .image(this.viewW / 2, this.viewH / 2, TEX.vignette)
+      .setDisplaySize(this.viewW * 1.04, this.viewH * 1.04)
+      .setTint(COLORS.red)
+      .setAlpha(0);
+    this.staticFx = this.add
+      .tileSprite(0, 0, this.viewW, this.viewH, TEX.static)
+      .setOrigin(0)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    this.flash = this.add.rectangle(0, 0, this.viewW, this.viewH, COLORS.red, 0).setOrigin(0);
+    this.hudLayer.add([this.vignette, this.staticFx, this.flash]);
+
     this.hudGraphics = this.add.graphics();
     this.hudLayer.add(this.hudGraphics);
 
     this.pingText = this.text(left + 16, top + 14, '', 14, COLORS.textMid);
     this.updatePingText(par);
 
-    const title = this.text(this.viewW / 2, top + 52, name, 20, COLORS.textBright).setOrigin(0.5);
-    this.tweens.add({ targets: title, alpha: 0, delay: 2200, duration: 900 });
+    this.titleText = this.text(this.viewW / 2, top + 64, name, 22, COLORS.textBright)
+      .setOrigin(0.5)
+      .setAlpha(0);
+
+    // Spec 1.1: a 2-second "play with headphones" note inside the level, not a screen.
+    const note = (this.soundNote = this.text(
+      this.viewW / 2,
+      top + 92,
+      'Best with headphones',
+      13,
+      COLORS.textDim,
+    ).setOrigin(0.5));
+    note.setAlpha(0);
 
     this.hintText = this.text(
       this.viewW / 2,
-      this.viewH - bottom - 150,
-      'Drag anywhere to move · push further to run\nTap the ping button to see · hold it to see further',
+      this.viewH - bottom - 160,
+      'Drag anywhere to move · push further to run\nTap the sonar button to see · hold it to see further',
       13,
       COLORS.textDim,
     )
@@ -166,13 +281,19 @@ export class GameScene extends Phaser.Scene {
 
     this.pauseButton = { x: this.viewW - right - 34, y: top + 30, r: 26 };
     this.pulse = new PulseButton(this.viewW - right - 70, this.viewH - bottom - 78);
-
-    this.flash = this.add.rectangle(0, 0, this.viewW, this.viewH, COLORS.red, 0).setOrigin(0);
-    this.hudLayer.add(this.flash);
   }
 
   private updatePingText(par: number): void {
     this.pingText.setText(`PINGS ${this.sim.pingsUsed} · PAR ${par}`);
+  }
+
+  /** Spec 8: respect the phone's Mute mode. Shows a short note when the game is silent. */
+  private async checkSoundMode(atStart: boolean): Promise<void> {
+    const mode = await soundMode();
+    const muted = !prefs.sound || mode === 'silent';
+    audio.setMuted(muted);
+    if (atStart && muted && this.soundNote.active)
+      this.soundNote.setText('Phone on Mute: no sound');
   }
 
   // Input ----------------------------------------------------------------------------------------
@@ -198,6 +319,7 @@ export class GameScene extends Phaser.Scene {
         string,
         Phaser.Input.Keyboard.Key
       >;
+      kb.on('keydown', () => audio.unlock());
       kb.on('keydown-SPACE', () => {
         if (this.keyboardPingAt === null && !this.dialog) this.keyboardPingAt = this.now;
       });
@@ -216,6 +338,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onPointerDown(p: Phaser.Input.Pointer): void {
+    // Browsers start audio only from a touch: the first touch anywhere unlocks it.
+    audio.unlock();
     const { x, y } = this.css(p);
     if (this.dialog) {
       this.dialog.press(x, y);
@@ -280,10 +404,22 @@ export class GameScene extends Phaser.Scene {
     return { moveX: x, moveY: y };
   }
 
+  private currentCharge(time: number): number | null {
+    if (this.keyboardPingAt !== null)
+      return Math.min(1, Math.max(0, (time - this.keyboardPingAt - 160) / 900));
+    return this.pulse.charge(time);
+  }
+
   // Simulation -----------------------------------------------------------------------------------
 
   override update(time: number, delta: number): void {
+    let ticks: number | null = null;
+    if (this.capture) {
+      ticks = this.captureTicks();
+      if (ticks === null) return; // the picture is ready: hold it
+    }
     this.now = time;
+    this.frameDelta = delta;
     if (!this.paused && !this.dialog) {
       if (this.sim.status === 'caught' && this.restartAt !== null && time >= this.restartAt) {
         this.restartAt = null;
@@ -295,52 +431,114 @@ export class GameScene extends Phaser.Scene {
       this.pulse.update(time);
       const input = this.currentInput();
       if (input.moveX !== 0 || input.moveY !== 0) this.hasMoved = true;
-      this.loop.advance(delta, () => {
-        this.prevPlayer = { x: this.sim.player.x, y: this.sim.player.y };
-        const charge = this.pendingPing;
-        this.pendingPing = null;
-        const events = this.sim.step(charge === null ? input : { ...input, ping: { charge } });
-        for (const e of events) this.onSimEvent(e);
-      });
+      if (ticks === null) {
+        this.loop.advance(delta, () => this.stepSim(input));
+      } else {
+        for (let i = 0; i < ticks; i++) {
+          this.stepSim(input);
+          if (this.captureMomentAt === null && momentReached(this.capture?.at ?? null, this.sim)) {
+            captureClock.next = TICK_MS; // from the moment on: exactly 60 fps
+            break;
+          }
+        }
+      }
     }
 
-    const a = this.loop.alpha;
+    const a = ticks === null ? this.loop.alpha : 1;
     this.renderPlayer = {
       x: this.prevPlayer.x + (this.sim.player.x - this.prevPlayer.x) * a,
       y: this.prevPlayer.y + (this.sim.player.y - this.prevPlayer.y) * a,
     };
+    audio.setListener(this.renderPlayer.x, this.renderPlayer.y);
+    this.updateTimedHud(time); // before the camera: it sets the zoom
     this.centerCamera(false);
-    const charge =
-      this.keyboardPingAt !== null
-        ? Math.min(1, Math.max(0, (time - this.keyboardPingAt - 160) / 900))
-        : this.pulse.charge(time);
+    const charge = this.currentCharge(time);
+    this.updateChargeSound(charge);
+    this.updateHeartbeat(time);
+    this.updateCatchFx(time);
     this.world.draw(time, this.renderPlayer, charge);
     this.drawHud(time);
+    if (!this.capture) this.checkGlowCost(delta);
+  }
+
+  private stepSim(input: TickInput): void {
+    this.prevPlayer = { x: this.sim.player.x, y: this.sim.player.y };
+    let tickInput: TickInput = input;
+    if (this.bot) {
+      tickInput = this.bot.nextInput(this.sim);
+    } else if (this.pendingPing !== null) {
+      tickInput = { ...input, ping: { charge: this.pendingPing } };
+    }
+    this.pendingPing = null;
+    if (tickInput.moveX !== 0 || tickInput.moveY !== 0) this.hasMoved = true;
+    for (const e of this.sim.step(tickInput)) this.onSimEvent(e);
+  }
+
+  /**
+   * Capture mode runs on a virtual clock (see debug/capture.ts): fast-forward to the moment in
+   * long frames, then exactly 60 fps for `hold` frames, then stop the clock.
+   * Returns how many ticks to simulate this frame, or null when the picture is ready.
+   */
+  private captureTicks(): number | null {
+    const c = this.capture;
+    if (!c) return null;
+    if (this.captureMomentAt === null && momentReached(c.at, this.sim))
+      this.captureMomentAt = this.captureFrame;
+    const done =
+      this.captureMomentAt !== null && this.captureFrame - this.captureMomentAt >= c.hold;
+    publishCaptureState({
+      tick: this.sim.tick,
+      frame: this.captureFrame,
+      status: this.sim.status,
+      pings: this.sim.pingsUsed,
+      done,
+      renderer: this.renderer.type === Phaser.WEBGL ? 'webgl' : 'canvas',
+      walls: this.world.stats,
+      now: this.now,
+    });
+    if (done) {
+      captureClock.next = 0;
+      return null;
+    }
+    this.captureFrame++;
+    const fast = this.captureMomentAt === null;
+    captureClock.next = fast ? TICK_MS * CAPTURE_FAST_TICKS : TICK_MS;
+    return fast ? CAPTURE_FAST_TICKS : c.freeze ? 0 : 1;
   }
 
   private onSimEvent(e: SimEvent): void {
-    this.world.handle(e, this.now, this.sim.player);
+    const first = e.type === 'ping' && !this.hasPinged;
+    this.world.handle(e, this.now, this.sim.player, first);
     switch (e.type) {
       case 'ping':
         this.hasPinged = true;
-        if (e.charge >= 0.5) {
-          haptics.heavy();
-          this.cameras.main.shake(140, 0.003 * e.charge);
-        } else {
-          haptics.light();
-        }
+        this.onPing(e, first);
         this.updatePingText(this.sim.level.data.par);
         break;
+      case 'ping-denied':
+        audio.denied();
+        break;
+      case 'footstep':
+        if (e.who === 'player') {
+          audio.playerStep(e.radius <= 0.6 ? 'sneak' : e.radius <= 2 ? 'walk' : 'run');
+        } else {
+          audio.creatureStep(e.x, e.y, e.alerted);
+        }
+        break;
+      case 'creature-alerted':
+        audio.creatureAlert(e.x, e.y);
+        break;
+      case 'creature-revealed':
+        audio.creatureRevealed(e.x, e.y);
+        if (Math.hypot(e.x - this.sim.player.x, e.y - this.sim.player.y) < 5) haptics.light();
+        break;
       case 'caught':
-        haptics.caught();
-        this.cameras.main.shake(220, 0.012);
-        this.flash.setAlpha(0.55);
-        this.tweens.add({ targets: this.flash, alpha: 0, duration: 600 });
-        this.restartAt = this.now + RESTART_AFTER_CATCH_MS;
-        this.joystick.end();
+        this.onCaught();
         break;
       case 'escaped':
         haptics.medium();
+        audio.escaped();
+        audio.setTension(0);
         this.joystick.end();
         this.time.delayedCall(450, () => this.showResult());
         break;
@@ -349,25 +547,200 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The ping: sound, haptics and camera move together with the ring (spec 1.1, 3.2, 8). */
+  private onPing(e: Extract<SimEvent, { type: 'ping' }>, first: boolean): void {
+    audio.ping(e.charge, first);
+    audio.echoes(this.echoHits(e));
+    const cam = this.cameras.main;
+    const calm = prefs.reduceMotion;
+    if (first) {
+      // The choreographed first ping: a slow zoom out as the cave lights up, and haptic
+      // ticks in time with the ring reaching the walls.
+      haptics.heavy();
+      this.time.delayedCall(220, () => haptics.light());
+      this.time.delayedCall(440, () => haptics.light());
+      if (!calm) {
+        this.zoomAt = this.now;
+      }
+    } else if (e.charge >= 0.5) {
+      haptics.heavy();
+      if (!calm) cam.shake(160, 0.0025 * e.charge);
+    } else {
+      haptics.light();
+    }
+  }
+
+  /** Where the echo returns come from: the nearest wall in each direction, timed with the ring. */
+  private echoHits(
+    e: Extract<SimEvent, { type: 'ping' }>,
+  ): { delay: number; x: number; y: number; strength: number }[] {
+    const buckets = new Map<number, (typeof e.pieces)[number]>();
+    for (const p of e.pieces) {
+      const mx = (p.ax + p.bx) / 2;
+      const my = (p.ay + p.by) / 2;
+      const b = Math.floor(((Math.atan2(my - e.y, mx - e.x) + Math.PI) / (Math.PI * 2)) * 10);
+      const cur = buckets.get(b);
+      if (!cur || p.dist < cur.dist) buckets.set(b, p);
+    }
+    const speed = TUNING.pulse.ringSpeed;
+    return [...buckets.values()].map((p) => ({
+      delay: p.dist / speed,
+      x: (p.ax + p.bx) / 2,
+      y: (p.ay + p.by) / 2,
+      strength: clamp01(1 - p.dist / (e.revealRadius + 1)),
+    }));
+  }
+
+  private onCaught(): void {
+    haptics.caught();
+    this.time.delayedCall(140, () => haptics.heavy());
+    audio.caught();
+    audio.chargeStop();
+    this.caughtAt = this.now;
+    this.restartAt = this.now + RESTART_AFTER_CATCH_MS;
+    this.joystick.end();
+    if (!prefs.reduceMotion) this.cameras.main.shake(240, 0.012);
+    this.flashAt = this.now;
+    this.flashStrength = prefs.reduceMotion ? 0.18 : 0.4;
+  }
+
+  /** Spec 3.5: chromatic split, heavy static and a lens warp for the moment you're caught. */
+  private updateCatchFx(now: number): void {
+    const k = (now - this.caughtAt) / RESTART_AFTER_CATCH_MS;
+    const calm = prefs.reduceMotion;
+    if (k >= 0 && k < 1.25) {
+      const f = 1 - Math.min(1, k);
+      this.staticFx.setAlpha((calm ? 0.2 : 0.5) * f * f);
+      this.staticFx.tilePositionX = Math.floor(Math.random() * 256);
+      this.staticFx.tilePositionY = Math.floor(Math.random() * 256);
+      if (this.barrel) {
+        this.barrel.active = !calm;
+        this.barrel.amount = 1 + 0.18 * f * Math.sin(k * 30);
+      }
+      this.world.aberration = calm ? 0 : 7 * f;
+      return;
+    }
+    this.staticFx.setAlpha(0);
+    if (this.barrel) this.barrel.active = false;
+  }
+
+  /** Spec 7, 8: a heartbeat that speeds up as an alerted creature gets closer. */
+  private updateHeartbeat(now: number): void {
+    let target = 0;
+    if (this.sim.status === 'playing') {
+      for (const c of this.sim.creatures) {
+        const d = Math.hypot(c.x - this.sim.player.x, c.y - this.sim.player.y);
+        const hunting = c.mode === 'alerted' || c.mode === 'searching';
+        const v = hunting
+          ? clamp01((HEART_RANGE - d) / (HEART_RANGE - 1.2))
+          : 0.55 * clamp01((HEART_RANGE_CALM - d) / (HEART_RANGE_CALM - 1));
+        target = Math.max(target, v);
+      }
+    }
+    // Ease towards the target so the heartbeat never jumps.
+    const dt = Math.min(0.1, this.frameDelta / 1000);
+    this.heart += (target - this.heart) * (1 - Math.exp(-dt * 3));
+    audio.setTension(this.heart);
+
+    const h = this.heart;
+    if (h > 0.05 && !this.paused && !this.dialog) {
+      if (now >= this.nextBeatAt) {
+        this.lastBeatAt = now;
+        this.nextBeatAt = now + BEAT_SLOW_MS + (BEAT_FAST_MS - BEAT_SLOW_MS) * h;
+        audio.heartbeat(h);
+        if (h > 0.6) haptics.medium();
+        else haptics.light();
+        if (h > 0.25) this.time.delayedCall(190, () => haptics.light());
+      }
+    } else {
+      this.nextBeatAt = now;
+    }
+
+    // The vignette breathes with each beat ("lub-dub").
+    const since = now - this.lastBeatAt;
+    const lub = Math.exp(-since / 120) + 0.6 * Math.exp(-Math.max(0, since - 190) / 120);
+    const calm = prefs.reduceMotion;
+    const pulse = calm ? 0.3 : Math.min(1, lub);
+    this.vignette.setAlpha(h * (0.22 + 0.5 * pulse) * (calm ? 0.6 : 1));
+    if (now - this.caughtAt > RESTART_AFTER_CATCH_MS * 1.25) {
+      this.world.aberration = calm ? 0 : h * h * 2.2 * (0.4 + 0.6 * pulse);
+    }
+  }
+
+  private updateChargeSound(charge: number | null): void {
+    const held = charge !== null && charge > 0;
+    if (held && !this.charging) {
+      this.charging = true;
+      audio.chargeStart();
+    }
+    if (this.charging) {
+      if (held) audio.chargeUpdate(charge);
+      else {
+        this.charging = false;
+        audio.chargeStop();
+      }
+    }
+  }
+
+  /** The glow blur is the costliest effect: turn it off if this phone can't keep up. */
+  private checkGlowCost(delta: number): void {
+    if (!this.world.hasSoftGlow) return;
+    this.frameTimes.push(delta);
+    if (this.frameTimes.length > 90) this.frameTimes.shift();
+    if (this.now < this.glowCheckAt || this.frameTimes.length < 90) return;
+    this.glowCheckAt = this.now + 2000;
+    const avg = this.frameTimes.reduce((s, v) => s + v, 0) / this.frameTimes.length;
+    if (1000 / avg < GLOW_MIN_FPS) this.world.disableSoftGlow();
+  }
+
   private centerCamera(snap: boolean): void {
     const cam = this.cameras.main;
-    const tx = this.renderPlayer.x * this.tile - this.viewW / 2;
-    const ty = this.renderPlayer.y * this.tile - this.viewH * PLAYER_SCREEN_Y;
+    // The visible world size depends on the zoom (the first ping zooms briefly).
+    const vw = this.scale.width / cam.zoom;
+    const vh = this.scale.height / cam.zoom;
+    const tx = this.renderPlayer.x * this.tile - vw / 2;
+    const ty = this.renderPlayer.y * this.tile - vh * PLAYER_SCREEN_Y;
     if (snap) {
       cam.setScroll(tx, ty);
       return;
     }
     // Gentle follow, framerate independent.
-    const k = 1 - Math.pow(0.0001, this.game.loop.delta / 1000);
+    const k = 1 - Math.pow(0.0001, this.frameDelta / 1000);
     cam.setScroll(cam.scrollX + (tx - cam.scrollX) * k, cam.scrollY + (ty - cam.scrollY) * k);
+  }
+
+  /** Fades and the first-ping zoom, computed from game time. */
+  private updateTimedHud(now: number): void {
+    this.startedAt ??= now;
+    const t = now - this.startedAt;
+    const fade = (start: number, inMs: number, holdUntil: number, outMs: number): number =>
+      t < start
+        ? 0
+        : t < start + inMs
+          ? (t - start) / inMs
+          : t < holdUntil
+            ? 1
+            : clamp01(1 - (t - holdUntil) / outMs);
+    this.titleText.setAlpha(fade(0, 600, 2400, 900));
+    this.soundNote.setAlpha(fade(300, 500, 2600, 500));
+
+    // Hint: dims after the first ping, fades out once the player has moved and pinged.
+    if (this.hasMoved && this.hasPinged && this.hintFadeAt === null) this.hintFadeAt = now;
+    const hint = this.hasPinged ? 0.5 : 1;
+    this.hintText.setAlpha(
+      this.hintFadeAt === null ? hint : hint * clamp01(1 - (now - this.hintFadeAt) / 800),
+    );
+
+    this.flash.setAlpha(this.flashStrength * clamp01(1 - (now - this.flashAt) / 550));
+
+    const z = (now - this.zoomAt) / 1100;
+    const cam = this.cameras.main;
+    cam.setZoom(z >= 0 && z < 1 ? this.rs * (1 + 0.07 * (1 - z) ** 3) : this.rs);
   }
 
   private drawHud(now: number): void {
     const g = this.hudGraphics;
     g.clear();
-    if (this.hasMoved && this.hasPinged && this.hintText.alpha === 1) {
-      this.tweens.add({ targets: this.hintText, alpha: 0, duration: 800 });
-    }
     // Pause button.
     const pb = this.pauseButton;
     g.lineStyle(1.5, COLORS.cyan, 0.5);
@@ -375,6 +748,13 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(COLORS.cyan, 0.7);
     g.fillRect(pb.x - 6, pb.y - 7, 4, 14);
     g.fillRect(pb.x + 2, pb.y - 7, 4, 14);
+
+    // Before the first ping, the sonar button calls softly for a tap.
+    if (!this.hasPinged) {
+      const k = (now % 1600) / 1600;
+      g.lineStyle(2, COLORS.cyan, 0.5 * (1 - k));
+      g.strokeCircle(this.pulse.x, this.pulse.y, this.pulse.radius + 4 + 22 * k);
+    }
 
     this.joystick.draw(g);
     this.pulse.draw(g, now, this.sim.pingCooldown / TUNING.pulse.cooldownTicks);
@@ -438,9 +818,13 @@ export class GameScene extends Phaser.Scene {
   private onAppPause(): void {
     this.paused = true;
     keepScreenAwake(false);
+    audio.chargeStop();
+    audio.suspend();
   }
 
   private onAppResume(): void {
+    audio.resume();
+    void this.checkSoundMode(false);
     // Resume into the pause menu, never straight back into danger (spec 2.4).
     if (!this.dialog) this.openPause();
   }
