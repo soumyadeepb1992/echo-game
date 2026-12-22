@@ -5,7 +5,7 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 2: first playable test level, simple graphics, no sound yet). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 3: the core loop's look, sound and haptics; one test level). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
 
 ## How to play
 
@@ -18,12 +18,18 @@ You are in total darkness. **Reach the warm golden light: that's the exit.**
 | Big ping | **Hold** the sonar button: it fills up with small buzzes; release to fire a ping that sees much further, but is much louder | Hold Space |
 | Pause | The **II** button at the top right, or your phone's **Back** button | Esc |
 
+**Sound:** play with headphones if you can: creatures are heard on the side they are on, and the walls
+echo back as the ring reaches them. If your phone is on **Mute**, the game is silent too (set it to Sound or
+Vibrate to hear it).
+
 **The danger:** the creatures are blind, but they hear everything.
 
 - Your footsteps draw faint **white ripples**. The bigger they are, the further they're heard.
 - Every ping lets you see, but it also tells the creatures exactly where you are.
 - **Red ripples** are a creature's footsteps. Brighter, bigger red ripples mean it heard something and is coming to check.
 - A ping that reaches a creature flashes its **red silhouette** where it was standing. It keeps moving in the dark.
+- When a creature is hunting nearby you'll hear and feel a **heartbeat**, and the screen edges pulse red.
+  The faster it beats, the closer it is.
 - If it touches you, you're caught, and you restart from the start in under a second.
 
 **Stars (coming in milestone 6):** escape; collect all 3 fireflies; use par pings or fewer (shown at the top as `PINGS · PAR`).

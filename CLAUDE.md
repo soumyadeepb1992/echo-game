@@ -66,6 +66,7 @@ Decisions log) whenever a design decision changes.
 | `npm test` | Vitest (`tests/**/*.test.ts`) |
 | `npm run build` | Vite web build into `dist/` |
 | `npm run check` | All of the above |
+| `npm run capture` | After `npm run build`: tall-phone screenshots into `captures/` (headless Edge locally, Chrome on CI) |
 
 ## How CI works
 
@@ -77,6 +78,11 @@ Decisions log) whenever a design decision changes.
   replaces `echo-debug.apk` (`gh release upload --clobber`) and the notes. Never delete, recreate or move its
   tag, and never touch `v*` releases from it. Phone download link:
   `https://github.com/soumyadeepb1992/echo-game/releases/download/debug-latest/echo-debug.apk`.
+- The `screenshots` job (needs `web`) plays the bot routes in capture mode (`src/game/debug/capture.ts`) and
+  uploads artifact `echo-screenshots` (1080×2340 PNGs of the first ping, big ping, heartbeat, catch,
+  escape). Claude cannot see the phone: review visuals with `gh run download <run> -n echo-screenshots`
+  (or `npm run capture` locally) and read the PNGs. Add a shot to `SHOTS` in `scripts/capture.mjs` for
+  any new visual moment.
 - `.github/workflows/pages.yml`: web build → GitHub Pages (`https://soumyadeepb1992.github.io/echo-game/`).
 - Workflows use `permissions: contents: read` unless they need more. **Never use `pull_request_target`.**
   Anything that needs secrets must not run for pull requests from forks; signed release builds run only on

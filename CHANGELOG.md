@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 3: feel pass on the core loop
+
+#### Added
+
+- **Sound**, all synthesised in code (Web Audio, no audio files): crisp small ping and deep big ping with a
+  sonar echo, echo returns from the walls (panned, timed with the ring), charging hum while holding the
+  sonar button, footsteps for sneak/walk/run, creature steps, "it heard you" clicks and growl, a tone when a
+  ping reveals a creature, heartbeat, catch sting, escape chime, and a low cave drone that darkens when a
+  creature hunts you. Creature sounds are panned and fade with distance.
+- **Heartbeat**: sound + haptic + red screen-edge vignette + slight colour split, faster as a hunting
+  creature gets closer.
+- **Catch**: TV static, red/blue colour split, lens warp, shake, double haptic hit, then restart.
+- **First-ping "wow"**: slower zoom-out as the cave lights up, brighter rings with sparkles, longer wall
+  flash, a chime cascade, and haptic ticks in time with the ring.
+- **Neon Sonar look**: blurred glow on walls, rings and the player (WebGL), soft trailing ring gradient,
+  exit light with drifting dust motes, creature silhouettes with a red glow, smooth wall lines (no seams).
+- "Best with headphones" note at the start; "Phone on Mute: no sound" when the phone is muted.
+- The sonar button pulses gently until your first ping.
+- Capture mode and a CI job that saves tall-phone screenshots of key moments (`echo-screenshots`).
+
+#### Changed
+
+- Respects the phone's Mute mode; audio pauses in the background.
+- Glow switches to a cheaper style automatically if a phone can't hold 48 fps.
+
 ### Milestone 2: core simulation with simple graphics
 
 #### Added
