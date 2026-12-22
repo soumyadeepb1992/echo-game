@@ -5,7 +5,30 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 1: Android pipeline). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 2: first playable test level, simple graphics, no sound yet). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+
+## How to play
+
+You are in total darkness. **Reach the warm golden light: that's the exit.**
+
+| Action | Phone | Keyboard (web preview) |
+|---|---|---|
+| Move | Touch and drag **anywhere**; a joystick appears under your thumb. Push a little to **sneak** (green knob, almost silent), about halfway to **walk** (cyan), all the way to **run** (orange, loud) | WASD / arrows · hold Ctrl to sneak · hold Shift to run |
+| See (ping) | **Tap** the round sonar button at the bottom right: a ring sweeps out and lights up the walls nearby for a moment | Tap Space |
+| Big ping | **Hold** the sonar button: it fills up with small buzzes; release to fire a ping that sees much further, but is much louder | Hold Space |
+| Pause | The **II** button at the top right, or your phone's **Back** button | Esc |
+
+**The danger:** the creatures are blind, but they hear everything.
+
+- Your footsteps draw faint **white ripples**. The bigger they are, the further they're heard.
+- Every ping lets you see, but it also tells the creatures exactly where you are.
+- **Red ripples** are a creature's footsteps. Brighter, bigger red ripples mean it heard something and is coming to check.
+- A ping that reaches a creature flashes its **red silhouette** where it was standing. It keeps moving in the dark.
+- If it touches you, you're caught, and you restart from the start in under a second.
+
+**Stars (coming in milestone 6):** escape; collect all 3 fireflies; use par pings or fewer (shown at the top as `PINGS · PAR`).
+
+**Tip for the current test level (The Pillar Hall):** a Listener circles the hall between you and the exit. Ping once at the start to see the cave. Wait at the entrance to the hall and watch its red ripples. When it's on the far side, sneak across.
 
 ## Play the latest build on your phone
 
