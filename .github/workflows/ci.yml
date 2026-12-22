@@ -1,6 +1,7 @@
 # CI: runs on every push and pull request. CI is the source of truth for this project.
-# Security: this workflow must never use pull_request_target, and secrets it uses (from M1)
-# must be optional, because pull requests from forks never receive secrets.
+# Security: this workflow must never use pull_request_target. The only secret it reads
+# (ANDROID_DEBUG_KEYSTORE_BASE64) is optional: pull requests from forks don't receive secrets and
+# fall back to the runner's throwaway debug key. The debug-latest job runs only on pushes to main.
 name: CI
 
 on:
@@ -14,8 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Never cancel runs on main, so a debug-latest upload is never interrupted.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  BUILD_ID: debug-${{ github.run_number }}-${{ github.sha }}
 
 jobs:
   web:
@@ -46,11 +51,143 @@ jobs:
         run: npm test
 
       - name: Web build
+        env:
+          VITE_BUILD_ID: ${{ env.BUILD_ID }}
         run: npm run build
 
       - name: Upload web build
         uses: actions/upload-artifact@v7
         with:
-          name: echo-web-${{ github.sha }}
+          name: echo-web
           path: dist
           retention-days: 7
+
+  android:
+    name: Android debug APK
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install (for the Capacitor CLI and native plugin sources)
+        run: npm ci
+
+      - name: Download web build
+        uses: actions/download-artifact@v8
+        with:
+          name: echo-web
+          path: dist
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Capacitor sync
+        run: npx cap sync android
+
+      - name: Stable debug signing key (optional secret)
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/echo-debug.keystore"
+            echo "ECHO_DEBUG_KEYSTORE=$RUNNER_TEMP/echo-debug.keystore" >> "$GITHUB_ENV"
+            echo "Using the stable debug key."
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 not available (e.g. fork PR); using a throwaway debug key. This APK will not install over earlier builds."
+          fi
+
+      - name: Build debug APK
+        working-directory: android
+        env:
+          ECHO_VERSION_CODE: ${{ github.run_number }}
+          ECHO_VERSION_NAME: 0.1.0-dev.${{ github.run_number }}
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/echo-debug-${{ github.run_number }}.apk"
+          ls -l out
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          # archive: false uploads the APK itself (not a zip), so it installs straight from the Actions tab.
+          # The artifact is named after the file: echo-debug-<run number>.apk
+          path: out/echo-debug-${{ github.run_number }}.apk
+          archive: false
+          retention-days: 14
+
+  debug-latest:
+    # Rolling pre-release for one-tap install on the phone. Only on pushes to main: never on pull
+    # requests or forks. Creates the debug-latest release (and its tag) once; afterwards it only
+    # replaces the APK asset and the notes. It never moves or deletes the tag, and never touches v* releases.
+    name: Publish debug-latest pre-release
+    needs: android
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'soumyadeepb1992/echo-game'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: debug-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 20
+
+      - name: Download debug APK
+        uses: actions/download-artifact@v8
+        with:
+          name: echo-debug-${{ github.run_number }}.apk
+          path: out
+
+      - name: Stable asset name
+        run: |
+          ls -l out
+          mv "out/echo-debug-${{ github.run_number }}.apk" out/echo-debug.apk
+
+      - name: Write release notes
+        run: |
+          {
+            echo "Latest debug build from \`main\`. Installs as **Echo Dev** (\`com.soumyadeepb1992.echo.debug\`)."
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Built: $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo "- Version: 0.1.0-dev.${{ github.run_number }}"
+            echo "- CI run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "**Install:** on the phone, tap \`echo-debug.apk\` below, then Open, then Install."
+            echo
+            echo "### Recent changes"
+            git log -10 --no-merges --pretty='- %s (%h)'
+            echo
+            echo "_This pre-release is updated automatically on every push to main. Its tag is a fixed anchor and does not point at the latest commit; see the commit above._"
+          } > notes.md
+          cat notes.md
+
+      - name: Create once, or replace the APK and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view debug-latest >/dev/null 2>&1; then
+            gh release upload debug-latest out/echo-debug.apk --clobber
+            gh release edit debug-latest --title "Debug build (latest)" --prerelease --notes-file notes.md
+          else
+            gh release create debug-latest out/echo-debug.apk \
+              --title "Debug build (latest)" --prerelease --latest=false \
+              --target "$GITHUB_SHA" --notes-file notes.md
+          fi

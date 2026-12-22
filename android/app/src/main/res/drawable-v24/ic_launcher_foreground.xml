@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Echo launcher icon: a warm figure sending sonar rings into the dark. Generated for this project. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M62.03,45.08 A12,12 0 0,1 62.03,62.92"
+        android:strokeColor="#FF2DE2E6"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M45.97,62.92 A12,12 0 0,1 45.97,45.08"
+        android:strokeColor="#FF2DE2E6"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M67.38,39.14 A20,20 0 0,1 67.38,68.86"
+        android:strokeColor="#B32DE2E6"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M40.62,68.86 A20,20 0 0,1 40.62,39.14"
+        android:strokeColor="#B32DE2E6"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M72.74,33.19 A28,28 0 0,1 72.74,74.81"
+        android:strokeColor="#662DE2E6"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M35.26,74.81 A28,28 0 0,1 35.26,33.19"
+        android:strokeColor="#662DE2E6"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,48.5 a5.5,5.5 0 1,1 0,11 a5.5,5.5 0 1,1 0,-11 z"
+        android:fillColor="#FFFFC46B" />
+</vector>

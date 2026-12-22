@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds (com.soumyadeepb1992.echo.debug) show as "Echo Dev" so they can sit beside the release app. -->
+<resources>
+    <string name="app_name">Echo Dev</string>
+    <string name="title_activity_main">Echo Dev</string>
+</resources>
