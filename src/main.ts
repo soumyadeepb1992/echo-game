@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import './style.css';
 import { DiagnosticsScene } from './game/scenes/DiagnosticsScene';
+import { GameScene } from './game/scenes/GameScene';
 import { setupSystemBars } from './services/platform';
 import { measureViewport } from './game/viewport';
 
@@ -25,7 +26,10 @@ const game = new Phaser.Game({
   callbacks: {
     preBoot: (g) => g.registry.set('renderScale', initial.renderScale),
   },
-  scene: [DiagnosticsScene],
+  // The first scene starts automatically; add ?diag to the URL to open diagnostics on the web.
+  scene: new URLSearchParams(window.location.search).has('diag')
+    ? [DiagnosticsScene, GameScene]
+    : [GameScene, DiagnosticsScene],
 });
 
 window.addEventListener('resize', () => {

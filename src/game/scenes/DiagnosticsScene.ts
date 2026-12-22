@@ -3,7 +3,6 @@ import { FixedTimestep, TICK_RATE } from '../../sim/fixedTimestep';
 import {
   appVersion,
   displayInfo,
-  exitApp,
   type DisplayInfo,
   haptics,
   isNative,
@@ -25,8 +24,8 @@ interface DialogButton {
 }
 
 /**
- * Milestone 1 placeholder + phone diagnostics. Shows frame rate, display refresh rate, pixel ratio and
- * safe-area insets, and tests haptics, the back button and pause/resume. Replaced in milestone 2.
+ * Phone diagnostics (reachable from the pause menu). Shows frame rate, display refresh rate, pixel ratio and
+ * safe-area insets, and tests haptics, the back button and pause/resume.
  */
 export class DiagnosticsScene extends Phaser.Scene {
   private renderScale = 1;
@@ -169,7 +168,7 @@ export class DiagnosticsScene extends Phaser.Scene {
     const { top, bottom, left } = this.safe;
     this.text(left + 14, top + 12, 'ECHO · diagnostics', 15, '#2de2e6').setLetterSpacing(2);
     const hint = isNative()
-      ? 'tap: small ping · hold: big ping · back: exit dialog'
+      ? 'tap: small ping · hold: big ping · back: return to game'
       : 'tap: small ping · hold: big ping';
     this.text(this.viewW / 2, this.viewH - bottom - 18, hint, 13, '#5a7a80').setOrigin(0.5, 1);
     this.text(
@@ -248,18 +247,11 @@ export class DiagnosticsScene extends Phaser.Scene {
   private onBack(): void {
     if (this.dialogKind === 'pause') this.resumePlay();
     else if (this.dialogKind === 'exit') this.closeDialog();
-    else this.showExitDialog();
+    else this.scene.start('Game');
   }
 
   private showPauseDialog(): void {
     this.openDialog('pause', 'Paused', [{ label: 'Resume', action: () => this.resumePlay() }]);
-  }
-
-  private showExitDialog(): void {
-    this.openDialog('exit', 'Leave Echo?', [
-      { label: 'Stay', action: () => this.closeDialog() },
-      { label: 'Leave', action: () => exitApp() },
-    ]);
   }
 
   private resumePlay(): void {
