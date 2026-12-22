@@ -20,6 +20,19 @@ All notable changes to this project are documented here. The format is based on
 - Portrait lock, 120 Hz request, true-black launch screen and window, Echo adaptive icon (with monochrome layer).
 - Diagnostics scene: FPS, display refresh rate, pixel ratio, safe-area insets, tap/hold pings with haptics,
   back-button exit dialog, pause on background and resume into a pause menu.
+- Diagnostics show the device, supported refresh rates, current display mode and power-saving state
+  (app-local `DisplayInfo` plugin).
+
+#### Fixed
+
+- The app stayed at 60 Hz on the Galaxy S25 Ultra. It now also requests 120 Hz through the window's
+  preferred refresh rate and a high frame-rate vote on the WebView (Android 15+).
+
+#### Verified on device (2026-12-22)
+
+- Galaxy S25 Ultra (SM-S938Q, Android 17 / API 37, 1080×2340): installs as Echo Dev and updates in place;
+  WebGL; **120 fps at 120 Hz**; sim steady at 60 ticks/s; safe areas top 35 / bottom 48 (3-button navigation);
+  tap and hold haptics; back-button dialog; pause on background and resume into the pause dialog.
 
 ### Milestone 0: project setup
 
