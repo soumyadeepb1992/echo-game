@@ -1,0 +1,56 @@
+# CI: runs on every push and pull request. CI is the source of truth for this project.
+# Security: this workflow must never use pull_request_target, and secrets it uses (from M1)
+# must be optional, because pull requests from forks never receive secrets.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Lint, test, build (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check (app + pure sim)
+        run: npm run typecheck
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Tests
+        run: npm test
+
+      - name: Web build
+        run: npm run build
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v7
+        with:
+          name: echo-web-${{ github.sha }}
+          path: dist
+          retention-days: 7
