@@ -7,10 +7,15 @@ export default defineConfig(
   globalIgnores(['dist/', 'coverage/', 'android/', 'node_modules/']),
   js.configs.recommended,
   {
-    // Node scripts (capture.mjs also runs a few lines inside the page, hence `window`).
+    // Node scripts (capture.mjs and audio-levels.mjs also run code inside the page).
     files: ['scripts/**/*.mjs'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly', window: 'readonly' },
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        window: 'readonly',
+        OfflineAudioContext: 'readonly',
+      },
     },
   },
   {
