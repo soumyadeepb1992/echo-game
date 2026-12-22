@@ -1,19 +1,20 @@
 {
-  "id": "m2-sandbox",
-  "name": "The Pillar Hall",
-  "twist": "A Listener circles the pillar hall between you and the way out.",
+  "id": "z1-03-the-listener",
+  "name": "The Listener",
+  "twist": "A Listener patrols the pillar hall and walks to wherever it heard you.",
+  "hint": "Listeners go wherever they hear a noise.\nYour pings are noise too.",
   "par": 4,
   "tiles": [
     "#############",
     "######E######",
     "#####...#####",
-    "#####...#####",
+    "#####..f#####",
     "######..#####",
     "#######.#####",
     "#######..####",
     "########.####",
     "########.####",
-    "#..........##",
+    "#f.........##",
     "#...........#",
     "#..##...##..#",
     "#...........#",
@@ -24,7 +25,7 @@
     "##.....######",
     "#......######",
     "#...P...#####",
-    "#........####",
+    "#f.......####",
     "##......#####",
     "#############"
   ],
@@ -40,20 +41,76 @@
     }
   ],
   "botRoute": [
-    { "do": "ping" },
-    { "do": "goto", "to": [3, 17], "pace": "walk" },
-    { "do": "goto", "to": [3, 14], "pace": "walk" },
-    { "do": "wait", "ticks": 330 },
-    { "do": "goto", "to": [3, 13], "pace": "sneak" },
-    { "do": "goto", "to": [6, 12], "pace": "sneak" },
-    { "do": "goto", "to": [6, 10], "pace": "sneak" },
-    { "do": "goto", "to": [8, 9], "pace": "sneak" },
-    { "do": "goto", "to": [8, 7], "pace": "walk" },
-    { "do": "ping", "charge": 1 },
-    { "do": "goto", "to": [8, 6], "pace": "walk" },
-    { "do": "goto", "to": [7, 6], "pace": "walk" },
-    { "do": "goto", "to": [7, 4], "pace": "run" },
-    { "do": "goto", "to": [6, 3], "pace": "run" },
-    { "do": "goto", "to": [6, 1], "pace": "run" }
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [3, 17],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [3, 14],
+      "pace": "walk"
+    },
+    {
+      "do": "wait",
+      "ticks": 330
+    },
+    {
+      "do": "goto",
+      "to": [3, 13],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [6, 12],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [6, 10],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 9],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 7],
+      "pace": "walk"
+    },
+    {
+      "do": "ping",
+      "charge": 1
+    },
+    {
+      "do": "goto",
+      "to": [8, 6],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 6],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 4],
+      "pace": "run"
+    },
+    {
+      "do": "goto",
+      "to": [6, 3],
+      "pace": "run"
+    },
+    {
+      "do": "goto",
+      "to": [6, 1],
+      "pace": "run"
+    }
   ]
 }

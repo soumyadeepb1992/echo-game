@@ -1,0 +1,106 @@
+{
+  "id": "z1-02-soft-steps",
+  "name": "Soft Steps",
+  "twist": "A Sleeper lies beside the only path: walking wakes it, sneaking does not.",
+  "hint": "Something sleeps by the path. Sneak past:\npush the stick only a little.",
+  "par": 4,
+  "tiles": [
+    "###################",
+    "########.E.########",
+    "########...########",
+    "#########.#########",
+    "######m.....f######",
+    "######.......######",
+    "######.......######",
+    "######.......######",
+    "######f......######",
+    "#########.#########",
+    "#########c#########",
+    "#########.#########",
+    "#########.#########",
+    "#########.#########",
+    "#########..########",
+    "#########.#########",
+    "#########.#########",
+    "########...########",
+    "########.P.########",
+    "########f..########",
+    "###################"
+  ],
+  "creatures": [
+    {
+      "kind": "sleeper",
+      "patrol": [[10, 14]]
+    },
+    {
+      "kind": "sleeper",
+      "patrol": [[10, 6]]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [9, 16],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 12],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [9, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [9, 8],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 8],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 4],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 4],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [12, 4],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 4],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 2],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [9, 1],
+      "pace": "walk"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "id": "z1-05-two-hunters",
+  "name": "Two Hunters",
+  "twist": "Two Listeners share the hall: split them apart with stones thrown two ways.",
+  "hint": "Two hunters, one way out.\nSplit them up.",
+  "par": 5,
+  "startStones": 0,
+  "tiles": [
+    "###################",
+    "#########E#########",
+    "########f..########",
+    "#########.#########",
+    "#########.#########",
+    "##m.............m##",
+    "##...............##",
+    "##...............##",
+    "##...............##",
+    "##...............##",
+    "##.f............f##",
+    "########...########",
+    "########.o.########",
+    "#######.o.o.#######",
+    "#######..P..#######",
+    "#######.....#######",
+    "###################"
+  ],
+  "creatures": [
+    {
+      "kind": "listener",
+      "patrol": [
+        [3, 6],
+        [10, 6]
+      ]
+    },
+    {
+      "kind": "listener",
+      "patrol": [
+        [8, 9],
+        [15, 9]
+      ]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [8, 13],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [10, 13],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 10],
+      "pace": "sneak"
+    },
+    {
+      "do": "throw",
+      "to": [15, 9]
+    },
+    {
+      "do": "wait",
+      "ticks": 40
+    },
+    {
+      "do": "throw",
+      "to": [3, 6]
+    },
+    {
+      "do": "wait",
+      "ticks": 40
+    },
+    {
+      "do": "goto",
+      "to": [9, 5],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 3],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 1],
+      "pace": "walk"
+    }
+  ]
+}

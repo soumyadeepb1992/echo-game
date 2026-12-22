@@ -1,0 +1,87 @@
+{
+  "id": "z1-04-stones-throw",
+  "name": "Stone's Throw",
+  "twist": "A Listener guards the way out: throw an echo stone and it goes to look.",
+  "hint": "Pick up echo stones. Drag from the stone button\nto aim, let go to throw.",
+  "par": 4,
+  "tiles": [
+    "###################",
+    "#######E###########",
+    "######f..##########",
+    "#######.###########",
+    "######m.........###",
+    "######..........###",
+    "######..........###",
+    "######.........f###",
+    "######..........###",
+    "#######.###########",
+    "#######.###########",
+    "####....m##########",
+    "####o....o#########",
+    "####..P..##########",
+    "####f....##########",
+    "###################"
+  ],
+  "creatures": [
+    {
+      "kind": "listener",
+      "patrol": [
+        [7, 4],
+        [9, 5]
+      ]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [4, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 11],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 9],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [7, 8],
+      "pace": "sneak"
+    },
+    {
+      "do": "throw",
+      "to": [12, 5]
+    },
+    {
+      "do": "wait",
+      "ticks": 60
+    },
+    {
+      "do": "goto",
+      "to": [7, 4],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 2],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 1],
+      "pace": "walk"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "id": "z1-01-first-ping",
+  "name": "First Ping",
+  "twist": "No creatures, only darkness: you find the way by the echoes of your own pings.",
+  "hint": "Drag anywhere to move · push further to run\nTap the sonar button to see · hold it to see further",
+  "par": 5,
+  "tiles": [
+    "################",
+    "#######.E.######",
+    "#######...######",
+    "########.#######",
+    "########.#######",
+    "########.#######",
+    "####m....#######",
+    "####.#######.f##",
+    "####f#######.###",
+    "####.#######.###",
+    "####.........m##",
+    "############.###",
+    "############f###",
+    "############.###",
+    "####m........###",
+    "########.#######",
+    "#######...######",
+    "######.....#####",
+    "######..P..#####",
+    "######.....#####",
+    "################"
+  ],
+  "creatures": [],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [8, 15],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [8, 14],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [12, 14],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [12, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [12, 7],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [13, 7],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [12, 7],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [12, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [4, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [4, 6],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [8, 6],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [8, 2],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [8, 1],
+      "pace": "walk"
+    }
+  ]
+}
