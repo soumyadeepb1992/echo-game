@@ -7,14 +7,20 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Versions come from CI (see .github/workflows/ci.yml and release.yml); local fallbacks below.
+def echoVersionCode = (System.getenv("ECHO_VERSION_CODE") ?: "1").toInteger()
+def echoVersionName = System.getenv("ECHO_VERSION_NAME") ?: "0.1.0-local"
+// Stable debug key, decoded by CI from the ANDROID_DEBUG_KEYSTORE_BASE64 secret. Never committed.
+def echoDebugKeystore = System.getenv("ECHO_DEBUG_KEYSTORE")
+
 android {
     namespace = "com.soumyadeepb1992.echo"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.soumyadeepb1992.echo"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode echoVersionCode
+        versionName echoVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +28,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            if (echoDebugKeystore) {
+                // Standard, public Android debug-key passwords: not secrets.
+                storeFile file(echoDebugKeystore)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
     buildTypes {
+        debug {
+            // com.soumyadeepb1992.echo.debug, named "Echo Dev": installs beside the release app.
+            applicationIdSuffix ".debug"
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
