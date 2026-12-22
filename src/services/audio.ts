@@ -6,7 +6,7 @@
  * All methods are safe to call before the engine is unlocked or when audio is unavailable.
  */
 
-type Ctx = AudioContext;
+type Ctx = BaseAudioContext;
 
 interface Spatial {
   readonly pan: number;
@@ -15,17 +15,21 @@ interface Spatial {
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-class AudioEngine {
+export class AudioEngine {
   private ctx: Ctx | null = null;
+  /** The real-time context (null when rendering offline for measurements). */
+  private live: AudioContext | null = null;
+  private offline = false;
   private master: GainNode | null = null;
   private sfx: GainNode | null = null;
   private reverb: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
   private echoDelay: DelayNode | null = null;
   private noise: AudioBuffer | null = null;
-  private droneGain: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private droneTension: GainNode | null = null;
+  private tensionFilter: BiquadFilterNode | null = null;
+  private nextDripAt = 0;
   private chargeOsc: OscillatorNode | null = null;
   private chargeGain: GainNode | null = null;
   private listenerX = 0;
@@ -37,19 +41,20 @@ class AudioEngine {
   unlock(): void {
     try {
       if (!this.ctx) this.build();
-      if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.live && this.live.state === 'suspended') void this.live.resume();
     } catch {
       this.ctx = null;
+      this.live = null;
     }
   }
 
   /** Pause all audio (app in background). */
   suspend(): void {
-    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
+    if (this.live && this.live.state === 'running') void this.live.suspend();
   }
 
   resume(): void {
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.live && this.live.state === 'suspended') void this.live.resume();
   }
 
   /** Mute everything (sound setting off, or the phone is on silent). */
@@ -76,6 +81,20 @@ class AudioEngine {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     const ctx = new Ctor({ latencyHint: 'interactive' });
+    this.live = ctx;
+    this.attach(ctx);
+  }
+
+  /**
+   * Render into an OfflineAudioContext instead of the speakers (used to measure how loud each
+   * sound is on a phone speaker; see scripts/audio-levels.mjs).
+   */
+  attachOffline(ctx: OfflineAudioContext, ambience = true): void {
+    this.offline = true;
+    this.attach(ctx, ambience);
+  }
+
+  private attach(ctx: Ctx, ambience = true): void {
     this.ctx = ctx;
 
     const master = ctx.createGain();
@@ -112,7 +131,7 @@ class AudioEngine {
     this.echoDelay = delay;
 
     this.noise = this.makeNoise(1.5);
-    this.startDrone();
+    if (ambience) this.startDrone();
   }
 
   private makeNoise(seconds: number): AudioBuffer {
@@ -223,65 +242,130 @@ class AudioEngine {
   }
 
   private ready(): Ctx | null {
-    return this.ctx && this.ctx.state === 'running' && !this.muted ? this.ctx : null;
+    if (!this.ctx || this.muted) return null;
+    return this.offline || this.ctx.state === 'running' ? this.ctx : null;
   }
 
   // Ambience ----------------------------------------------------------------------------------
 
-  /** Low cave drone; `setTension` makes it darker and louder when a creature hunts. */
+  /**
+   * The cave ambience: a low hum, moving air and the odd distant drip. Phone speakers reproduce
+   * almost nothing below ~250 Hz, so every layer has audible content above that; the deep notes
+   * are there for headphones.
+   */
   private startDrone(): void {
     const ctx = this.ctx as Ctx;
+    const bus = ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(this.master as GainNode);
+
+    // Hum: detuned saws through a slowly breathing low-pass (harmonics up to ~700 Hz).
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 180;
-    const gain = ctx.createGain();
-    gain.gain.value = 0.05;
-    filter.connect(gain).connect(this.master as GainNode);
-    for (const [type, f, detune] of [
-      ['sine', 55, 0],
-      ['triangle', 82.4, 6],
-      ['sine', 110, -4],
+    filter.frequency.value = 420;
+    filter.Q.value = 2;
+    const hum = ctx.createGain();
+    hum.gain.value = 0.075;
+    filter.connect(hum).connect(bus);
+    for (const [type, f, detune, level] of [
+      ['sawtooth', 55, -7, 0.6],
+      ['sawtooth', 55, 6, 0.6],
+      ['triangle', 110, 3, 0.8],
+      ['sine', 164.8, 0, 0.5],
     ] as const) {
       const o = ctx.createOscillator();
       o.type = type;
       o.frequency.value = f;
       o.detune.value = detune;
-      o.connect(filter);
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g).connect(filter);
       o.start();
     }
-    // Slow breathing.
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.07;
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 0.018;
-    lfo.connect(lfoGain).connect(gain.gain);
-    lfo.start();
-    // A dissonant voice that fades in with tension.
+    const breath = ctx.createOscillator();
+    breath.frequency.value = 0.06;
+    const breathDepth = ctx.createGain();
+    breathDepth.gain.value = 160;
+    breath.connect(breathDepth).connect(filter.frequency);
+    breath.start();
+
+    // Air: looped noise, band-passed, with a slow sweep, like wind through the tunnels.
+    const air = ctx.createBufferSource();
+    air.buffer = this.noise;
+    air.loop = true;
+    const airFilter = ctx.createBiquadFilter();
+    airFilter.type = 'bandpass';
+    airFilter.frequency.value = 520;
+    airFilter.Q.value = 0.9;
+    const airGain = ctx.createGain();
+    airGain.gain.value = 0.11;
+    air.connect(airFilter).connect(airGain).connect(bus);
+    const airSend = ctx.createGain();
+    airSend.gain.value = 0.3;
+    airGain.connect(airSend).connect(this.reverbSend as GainNode);
+    air.start();
+    const sweep = ctx.createOscillator();
+    sweep.frequency.value = 0.045;
+    const sweepDepth = ctx.createGain();
+    sweepDepth.gain.value = 260;
+    sweep.connect(sweepDepth).connect(airFilter.frequency);
+    sweep.start();
+
+    // Tension: two close, uneasy tones that fade in when something hunts you.
     const tension = ctx.createGain();
     tension.gain.value = 0;
-    const t1 = ctx.createOscillator();
-    t1.type = 'sawtooth';
-    t1.frequency.value = 58.3;
-    const tf = ctx.createBiquadFilter();
-    tf.type = 'lowpass';
-    tf.frequency.value = 260;
-    t1.connect(tf)
-      .connect(tension)
-      .connect(this.master as GainNode);
-    t1.start();
-    this.droneGain = gain;
+    const tFilter = ctx.createBiquadFilter();
+    tFilter.type = 'lowpass';
+    tFilter.frequency.value = 500;
+    tFilter.Q.value = 4;
+    // A slow tremolo makes it throb rather than hum.
+    const tremoloGain = ctx.createGain();
+    tremoloGain.gain.value = 0.65;
+    tFilter.connect(tension).connect(tremoloGain).connect(bus);
+    for (const f of [116.5, 123.5, 233]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.connect(tFilter);
+      o.start();
+    }
+    const tremolo = ctx.createOscillator();
+    tremolo.frequency.value = 5.5;
+    const tremoloDepth = ctx.createGain();
+    tremoloDepth.gain.value = 0.35;
+    tremolo.connect(tremoloDepth).connect(tremoloGain.gain);
+    tremolo.start();
+
     this.droneFilter = filter;
     this.droneTension = tension;
+    this.tensionFilter = tFilter;
+    this.nextDripAt = ctx.currentTime + 2;
   }
 
-  /** 0 = calm, 1 = something is right behind you. */
+  /** 0 = calm, 1 = something is right behind you. Call every frame (it also schedules drips). */
   setTension(t: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.droneFilter || !this.droneTension || !this.droneGain) return;
+    if (!ctx || !this.droneFilter || !this.droneTension || !this.tensionFilter) return;
     const k = clamp01(t);
     const now = ctx.currentTime;
-    this.droneFilter.frequency.setTargetAtTime(180 + 420 * k, now, 0.4);
-    this.droneTension.gain.setTargetAtTime(0.05 * k, now, 0.4);
+    this.droneFilter.frequency.setTargetAtTime(420 + 500 * k, now, 0.4);
+    this.droneTension.gain.setTargetAtTime(0.11 * k * k, now, 0.3);
+    this.tensionFilter.frequency.setTargetAtTime(500 + 1100 * k, now, 0.3);
+    if (now >= this.nextDripAt) {
+      this.drip();
+      this.nextDripAt = now + 2.5 + Math.random() * 5;
+    }
+  }
+
+  /** A distant water drip somewhere in the cave. */
+  private drip(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const pan = Math.random() * 1.6 - 0.8;
+    const f = 900 + Math.random() * 900;
+    const dest = this.out(pan, 0.05 + Math.random() * 0.05, 1.4);
+    this.tone(dest, 'sine', f, f * 1.9, t, 0.07, 0.7, 0.002);
   }
 
   // Sound effects -----------------------------------------------------------------------------
@@ -374,18 +458,12 @@ class AudioEngine {
     if (!ctx) return;
     const t = ctx.currentTime;
     this.stepFlip = !this.stepFlip;
-    const [freq, gain] =
-      pace === 'sneak' ? [500, 0.05] : pace === 'walk' ? [850, 0.11] : [1300, 0.2];
+    const [freq, gain] = pace === 'sneak' ? [700, 1] : pace === 'walk' ? [1000, 2.2] : [1500, 4];
     const dest = this.out(this.stepFlip ? -0.08 : 0.08, 1, 0.1);
-    this.burst(
-      dest,
-      'lowpass',
-      freq * (this.stepFlip ? 1 : 0.88),
-      0.8,
-      t,
-      0.05 + (pace === 'run' ? 0.03 : 0),
-      gain,
-    );
+    const f = freq * (this.stepFlip ? 1 : 0.88);
+    // A soft scuff (body) and a small grit click (what a phone speaker carries best).
+    this.burst(dest, 'lowpass', f, 0.8, t, pace === 'run' ? 0.11 : 0.085, gain);
+    this.burst(dest, 'bandpass', 2200, 1.5, t, 0.025, gain * 0.35);
   }
 
   creatureStep(x: number, y: number, alerted: boolean): void {
@@ -395,8 +473,9 @@ class AudioEngine {
     if (s.gain < 0.03) return;
     const t = ctx.currentTime;
     const dest = this.out(s.pan, s.gain * (alerted ? 1.5 : 1), 0.4);
-    this.burst(dest, 'lowpass', 280, 1, t, 0.09, 0.32);
-    this.tone(dest, 'sine', 95, 60, t, 0.12, 0.25);
+    this.burst(dest, 'lowpass', 650, 1, t, 0.12, 3.2);
+    this.tone(dest, 'sine', 95, 60, t, 0.12, 0.3);
+    this.tone(dest, 'triangle', 210, 140, t, 0.08, 0.9);
   }
 
   /** "It heard you": two dry clicks and a low growl from the creature's direction. */
@@ -422,15 +501,23 @@ class AudioEngine {
     this.tone(dest, 'sine', 123, 117, t, 0.7, 0.12, 0.02);
   }
 
-  /** One heartbeat: "lub-dub", louder with intensity 0..1. */
+  /** One heartbeat: "lub-dub", louder with intensity 0..1. Audible on phone speakers too. */
   heartbeat(intensity: number): void {
     const ctx = this.ready();
     if (!ctx) return;
     const t = ctx.currentTime;
-    const k = 0.35 + 0.65 * clamp01(intensity);
+    const k = 0.4 + 0.6 * clamp01(intensity);
     const dest = this.out(0, k, 0);
-    this.tone(dest, 'sine', 62, 42, t, 0.16, 0.7, 0.008);
-    this.tone(dest, 'sine', 55, 38, t + 0.19, 0.13, 0.45, 0.008);
+    for (const [at, level] of [
+      [0, 1],
+      [0.19, 0.65],
+    ] as const) {
+      // Deep body (headphones) + a muffled knock with energy around 150-400 Hz (speakers).
+      this.tone(dest, 'sine', 62, 42, t + at, 0.16, 0.7 * level, 0.008);
+      this.tone(dest, 'triangle', 150, 90, t + at, 0.11, 1.6 * level, 0.004);
+      this.tone(dest, 'sine', 300, 180, t + at, 0.07, 0.6 * level, 0.003);
+      this.burst(dest, 'lowpass', 500, 1.2, t + at, 0.1, 4.5 * level);
+    }
   }
 
   caught(): void {
@@ -438,9 +525,9 @@ class AudioEngine {
     if (!ctx) return;
     const t = ctx.currentTime;
     const dest = this.out(0, 1, 0.5);
-    this.burst(dest, 'bandpass', 3200, 0.8, t, 0.55, 0.55, 250);
-    this.tone(dest, 'sawtooth', 240, 38, t, 0.7, 0.32, 0.005);
-    this.tone(dest, 'square', 2300, 1500, t, 0.28, 0.07);
+    this.burst(dest, 'bandpass', 3200, 0.8, t, 0.55, 2.8, 250);
+    this.tone(dest, 'sawtooth', 240, 38, t, 0.7, 0.9, 0.005);
+    this.tone(dest, 'square', 2300, 1500, t, 0.28, 0.1);
   }
 
   escaped(): void {
