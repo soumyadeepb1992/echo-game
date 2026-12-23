@@ -1,0 +1,116 @@
+{
+  "id": "z2-08-lockers",
+  "name": "Lockers",
+  "twist": "Hiding alcoves line the narrow halls: stand still in one and a hunter walks right past you.",
+  "hint": "Stand still in an alcove\nand nothing can catch you.",
+  "par": 5,
+  "tiles": [
+    "#######################",
+    "#######################",
+    "##E####################",
+    "##.#####f##############",
+    "##.............h.....##",
+    "####################.##",
+    "####################.##",
+    "####################.m#",
+    "####################.##",
+    "####################.##",
+    "##.....h.............##",
+    "##.########fm##########",
+    "#m...##################",
+    "#.P..##################",
+    "#...f##################",
+    "#######################"
+  ],
+  "creatures": [
+    {
+      "kind": "listener",
+      "patrol": [
+        [20, 10],
+        [2, 10]
+      ]
+    },
+    {
+      "kind": "listener",
+      "patrol": [
+        [2, 4],
+        [20, 4]
+      ]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [4, 14],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [2, 11],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [7, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "wait",
+      "ticks": 600
+    },
+    {
+      "do": "goto",
+      "to": [11, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [11, 11],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [20, 10],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [20, 5],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [15, 4],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "wait",
+      "ticks": 1230
+    },
+    {
+      "do": "goto",
+      "to": [8, 4],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [8, 3],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [2, 2],
+      "pace": "walk",
+      "find": true
+    }
+  ]
+}

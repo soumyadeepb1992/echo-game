@@ -37,6 +37,12 @@
     },
     {
       "do": "goto",
+      "to": [4, 14],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
       "to": [4, 12],
       "pace": "walk"
     },
@@ -61,6 +67,23 @@
       "pace": "sneak"
     },
     {
+      "do": "goto",
+      "to": [15, 8],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [15, 7],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 8],
+      "pace": "sneak",
+      "find": true
+    },
+    {
       "do": "throw",
       "to": [12, 5]
     },
@@ -71,7 +94,8 @@
     {
       "do": "goto",
       "to": [7, 4],
-      "pace": "walk"
+      "pace": "walk",
+      "find": true
     },
     {
       "do": "goto",
@@ -80,8 +104,14 @@
     },
     {
       "do": "goto",
-      "to": [7, 1],
+      "to": [6, 2],
       "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [7, 1],
+      "pace": "walk",
+      "find": true
     }
   ]
 }

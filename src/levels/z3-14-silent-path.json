@@ -1,0 +1,152 @@
+{
+  "id": "z3-14-silent-path",
+  "name": "Silent Path",
+  "twist": "Only three pings for the whole maze: light the way with thrown stones and glow moss instead.",
+  "hint": "Only three pings.\nStones light the walls where they land.",
+  "par": 3,
+  "pingLimit": 3,
+  "startStones": 1,
+  "tiles": [
+    "#####################",
+    "############E########",
+    "######.......########",
+    "######.##.###########",
+    "######.##############",
+    "######m##############",
+    "######.##############",
+    "######....o.......f##",
+    "###############.#####",
+    "###############..####",
+    "###############.#####",
+    "##########.####m#####",
+    "#f..........o...#####",
+    "####.################",
+    "####.################",
+    "####m################",
+    "####.###.############",
+    "####...o........f####",
+    "##########.##########",
+    "##########.##########",
+    "##########P##########",
+    "#####################",
+    "#####################"
+  ],
+  "creatures": [
+    {
+      "kind": "sleeper",
+      "patrol": [[8, 16]]
+    },
+    {
+      "kind": "sleeper",
+      "patrol": [[10, 11]]
+    },
+    {
+      "kind": "sleeper",
+      "patrol": [[16, 9]]
+    },
+    {
+      "kind": "sleeper",
+      "patrol": [[9, 3]]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [10, 17],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [16, 17],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [10, 17],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [4, 17],
+      "pace": "sneak"
+    },
+    {
+      "do": "throw",
+      "to": [4, 12]
+    },
+    {
+      "do": "goto",
+      "to": [4, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [1, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [7, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [13, 12],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [15, 12],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [15, 10],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [15, 7],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [18, 7],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [6, 7],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [6, 5],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [6, 2],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [12, 2],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [12, 1],
+      "pace": "walk"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "id": "z3-11-crystal-garden",
+  "name": "Crystal Garden",
+  "twist": "Crystal walls bounce your ping: their reflections light up walls hidden behind the pillars and round the bend.",
+  "hint": "Crystal walls bounce your ping\naround corners.",
+  "par": 5,
+  "tiles": [
+    "###################",
+    "###################",
+    "########CCCCCCCCE##",
+    "########f........C#",
+    "########.........C#",
+    "########...C.....C#",
+    "########...CCC...C#",
+    "########....f....C#",
+    "########........mC#",
+    "###C####.##########",
+    "##C......C#########",
+    "###.mCCCC##########",
+    "###.###############",
+    "###.###############",
+    "###.###############",
+    "###.###############",
+    "###.###############",
+    "##m...#############",
+    "##.P..#############",
+    "##...f#############",
+    "###################",
+    "###################"
+  ],
+  "creatures": [
+    {
+      "kind": "listener",
+      "patrol": [
+        [15, 4],
+        [9, 4]
+      ]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [5, 19],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [3, 13],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [8, 10],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [8, 9],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 3],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 8],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [12, 8],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [12, 7],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [16, 8],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "wait",
+      "ticks": 0
+    },
+    {
+      "do": "goto",
+      "to": [16, 2],
+      "pace": "walk",
+      "find": true
+    }
+  ]
+}

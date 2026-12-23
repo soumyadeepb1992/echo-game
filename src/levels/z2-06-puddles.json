@@ -1,0 +1,98 @@
+{
+  "id": "z2-06-puddles",
+  "name": "Puddles",
+  "twist": "Water splashes loudly, even when you sneak: find the dry way through the flooded hall.",
+  "hint": "Water splashes, even when you sneak.\nFind the dry way round.",
+  "par": 5,
+  "tiles": [
+    "#################",
+    "########E########",
+    "########.########",
+    "##f~~~~~......m##",
+    "##~~~~~~~~~~~.~##",
+    "##~~~~~~~~~~~.~##",
+    "##~~~~~~~.~~~.~##",
+    "##~~~~~~~~~~~.~##",
+    "##~~~~~~~~~~~.~##",
+    "##~........f..~##",
+    "##~.~~~~~~~~~~~##",
+    "##~.~~~~~~~~~~~##",
+    "##~m~~~~~~~~~~~##",
+    "##~.~~~~~~~~~~~##",
+    "##~.~~~.~~~~~~~##",
+    "##~.~~~~~~~~~~~##",
+    "##~.~~~~~~~~~~~##",
+    "##~.~~~~~~~~~~~##",
+    "##m........~~~f##",
+    "#######...#######",
+    "#######.P.#######",
+    "#################"
+  ],
+  "creatures": [
+    {
+      "kind": "sleeper",
+      "patrol": [[7, 14]]
+    },
+    {
+      "kind": "sleeper",
+      "patrol": [[9, 6]]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [8, 18],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [14, 18],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [3, 17],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [3, 9],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [13, 9],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [8, 3],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [2, 3],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 3],
+      "pace": "sneak"
+    },
+    {
+      "do": "goto",
+      "to": [8, 1],
+      "pace": "walk"
+    }
+  ]
+}

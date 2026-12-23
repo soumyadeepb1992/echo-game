@@ -1,0 +1,101 @@
+{
+  "id": "z2-09-footprints",
+  "name": "Footprints",
+  "twist": "A Stalker follows the trail of your footsteps: sneak, and you leave no trail to follow.",
+  "hint": "Something follows your footsteps.\nSneak, and it loses your trail.",
+  "par": 4,
+  "tiles": [
+    "###################",
+    "###################",
+    "#########E#########",
+    "#########.m####k###",
+    "#########.#####f###",
+    "#########.#####.###",
+    "#########.#####.###",
+    "#########.#####.###",
+    "###l#####X#####D###",
+    "###.m.........m.f##",
+    "###.#####.#########",
+    "###.#####.#########",
+    "###.#####.#########",
+    "###.#####.#########",
+    "###.#####.#########",
+    "#########.#########",
+    "#######m....#######",
+    "#######.....#######",
+    "#######..P..#######",
+    "#######....f#######",
+    "###################"
+  ],
+  "levers": [
+    {
+      "at": [3, 8],
+      "doors": [[15, 8]]
+    }
+  ],
+  "creatures": [
+    {
+      "kind": "stalker",
+      "patrol": [[3, 14]]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [11, 19],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [9, 15],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [9, 9],
+      "pace": "walk"
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [3, 9],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [3, 8],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [16, 9],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [15, 3],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [9, 9],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [9, 2],
+      "pace": "sneak",
+      "find": true
+    }
+  ]
+}

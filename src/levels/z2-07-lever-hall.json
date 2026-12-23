@@ -1,0 +1,132 @@
+{
+  "id": "z2-07-lever-hall",
+  "name": "Lever Hall",
+  "twist": "Levers open doors but clank loudly: pull the exit's lever while the hunter is far away.",
+  "hint": "Levers open doors, but they clank.\nPull them when nothing is near.",
+  "par": 5,
+  "tiles": [
+    "#######################",
+    "########E##############",
+    "########.##############",
+    "########D#########...f#",
+    "###f.........m####....#",
+    "###...................#",
+    "###...........####....#",
+    "###...#####...####....#",
+    "###...........####...m#",
+    "##l...........#########",
+    "###m..........#########",
+    "########D##############",
+    "######.....############",
+    "######.....############",
+    "######l.P..############",
+    "######....f############",
+    "#######################",
+    "#######################",
+    "#######################",
+    "#######################"
+  ],
+  "levers": [
+    {
+      "at": [6, 14],
+      "doors": [[8, 11]]
+    },
+    {
+      "at": [2, 9],
+      "doors": [[8, 3]]
+    }
+  ],
+  "creatures": [
+    {
+      "kind": "listener",
+      "patrol": [
+        [12, 5],
+        [4, 5],
+        [20, 5]
+      ]
+    }
+  ],
+  "botRoute": [
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [10, 15],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [6, 14],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [8, 12],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "ping"
+    },
+    {
+      "do": "goto",
+      "to": [3, 9],
+      "pace": "sneak",
+      "find": true
+    },
+    {
+      "do": "wait",
+      "ticks": 200
+    },
+    {
+      "do": "goto",
+      "to": [2, 9],
+      "pace": "walk"
+    },
+    {
+      "do": "goto",
+      "to": [3, 4],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [13, 9],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "wait",
+      "ticks": 600
+    },
+    {
+      "do": "goto",
+      "to": [21, 3],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [13, 9],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "wait",
+      "ticks": 300
+    },
+    {
+      "do": "goto",
+      "to": [8, 3],
+      "pace": "walk",
+      "find": true
+    },
+    {
+      "do": "goto",
+      "to": [8, 1],
+      "pace": "walk"
+    }
+  ]
+}
