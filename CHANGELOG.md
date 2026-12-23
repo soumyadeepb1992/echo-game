@@ -27,6 +27,7 @@ All notable changes to this project are documented here. The format is based on
   and nothing can catch you; footsteps are silent), crystal walls (pulses bounce once: see round
   corners), a rising flood, fireflies (they hum when you are near), checkpoint beacons (restart there,
   with what you carried there), and the exit's soft bell every few seconds.
+- The test app ("Echo Dev") lists every level in **Choose level**, so each can be tried straight away.
 - New sounds for all of the above, each checked on a phone speaker by the CI level check.
 - Level format: new tiles and items, `levers`, `flood`, `startStones`, `hint`; the validator checks
   that the exit, fireflies and checkpoints are reachable, every lever and door is linked, there are

@@ -12,6 +12,14 @@ export interface Campaign {
   current: number;
 }
 
+/** Test builds open every level (see `isTestBuild`); the save itself is unchanged. */
+export const campaignOptions = { allLevelsOpen: false };
+
+/** How many levels can be chosen. */
+export function levelsOpen(levelCount: number): number {
+  return campaignOptions.allLevelsOpen ? levelCount : Math.min(levelCount, campaign.unlocked + 1);
+}
+
 const KEY = 'echo.campaign.v1';
 
 export const campaign: Campaign = { unlocked: 0, current: 0 };
@@ -42,7 +50,7 @@ function save(): void {
 
 /** The player started a level. */
 export function playLevel(index: number): void {
-  campaign.current = Math.min(index, campaign.unlocked);
+  campaign.current = campaignOptions.allLevelsOpen ? index : Math.min(index, campaign.unlocked);
   save();
 }
 

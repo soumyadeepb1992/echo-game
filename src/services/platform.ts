@@ -93,6 +93,19 @@ export async function appVersion(): Promise<string> {
   }
 }
 
+/**
+ * The test app ("Echo Dev", id ending in `.debug`), as opposed to the release app. Test builds open
+ * every level so each one can be checked on the phone.
+ */
+export async function isTestBuild(): Promise<boolean> {
+  if (!isNative()) return false;
+  try {
+    return (await App.getInfo()).id.endsWith('.debug');
+  } catch {
+    return false;
+  }
+}
+
 /** Native display / power information (app-local plugin, android/.../DisplayInfoPlugin.java). */
 export interface DisplayInfo {
   readonly model: string;

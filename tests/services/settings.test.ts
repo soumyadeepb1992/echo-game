@@ -15,7 +15,12 @@ describe('settings', () => {
   });
 });
 
-import { sanitizeCampaign } from '../../src/services/campaign';
+import {
+  campaign,
+  campaignOptions,
+  levelsOpen,
+  sanitizeCampaign,
+} from '../../src/services/campaign';
 
 describe('campaign save', () => {
   it('starts at level 1 with nothing saved', () => {
@@ -29,5 +34,15 @@ describe('campaign save', () => {
       unlocked: 0,
       current: 0,
     });
+  });
+});
+
+describe('levels open', () => {
+  it('are the unlocked ones, or all of them in a test build', () => {
+    Object.assign(campaign, { unlocked: 1, current: 0 });
+    expect(levelsOpen(5)).toBe(2);
+    campaignOptions.allLevelsOpen = true;
+    expect(levelsOpen(5)).toBe(5);
+    campaignOptions.allLevelsOpen = false;
   });
 });

@@ -10,7 +10,7 @@ import {
   soundMode,
 } from '../../services/platform';
 import { prefs, updateSettings } from '../../services/prefs';
-import { campaign, completeLevel, playLevel } from '../../services/campaign';
+import { campaign, completeLevel, levelsOpen, playLevel } from '../../services/campaign';
 import { BotDriver } from '../../sim/bot';
 import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
@@ -982,7 +982,7 @@ export class GameScene extends Phaser.Scene {
 
   /** The levels you have unlocked (the full level map comes in milestone 6). */
   private openLevels(): void {
-    const buttons: DialogButton[] = LEVELS.slice(0, campaign.unlocked + 1).map((l, i) => ({
+    const buttons: DialogButton[] = LEVELS.slice(0, levelsOpen(LEVELS.length)).map((l, i) => ({
       label: `${i + 1} · ${l.data.name}`,
       action: () => this.startLevel(i),
     }));

@@ -3,9 +3,9 @@ import './style.css';
 import { DiagnosticsScene } from './game/scenes/DiagnosticsScene';
 import { GameScene } from './game/scenes/GameScene';
 import { audio } from './services/audio';
-import { haptics, setupSystemBars } from './services/platform';
+import { haptics, isTestBuild, setupSystemBars } from './services/platform';
 import { loadSettings, onSettingsChange, prefs, type Settings } from './services/prefs';
-import { loadCampaign } from './services/campaign';
+import { campaignOptions, loadCampaign } from './services/campaign';
 import { LEVELS } from './levels';
 import { measureViewport } from './game/viewport';
 
@@ -18,6 +18,7 @@ setupSystemBars();
 await loadSettings();
 // First launch: straight into level 1; later launches continue the level last played.
 await loadCampaign(LEVELS.length);
+campaignOptions.allLevelsOpen = await isTestBuild();
 const applySettings = (s: Settings): void => {
   audio.setEnabled(s.sound, s.music);
   haptics.enabled = s.haptics;
