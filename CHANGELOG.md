@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 5: music, sound arrows, subtitles and calmer effects
+
+#### Added
+
+- **Music** for each zone (spec 8): a slow pad moving through four chords with sparse bell notes on
+  top, all synthesised. When a creature hunts you the notes come faster, the pad brightens and a low
+  pulse joins in. Zone 1 (the Caves) is dark A minor; zones 2 and 3 are written for later levels.
+- The **exit hums** warmly when you are close, as well as ringing its bell.
+- **Sound arrows** (spec 9, on by default): small arcs at the screen edge point at sounds you
+  can't see: red for creatures, gold for the exit's bell, green for fireflies, white for stones,
+  blue for the flood, orange for levers, doors and fake pings.
+- **Subtitles** (off by default), e.g. "[Sleeper wakes, snarling, left]" or "[stone clacks, right]".
+- **Settings** in the pause menu: sound effects, music, vibration, sound arrows, subtitles,
+  **calmer effects** (reduce flashing and motion: no shake, no colour split, softer catch effect and
+  heartbeat, no wall flicker or zoom) and **text size** (normal, large, larger). All saved on the
+  device.
+- The sound-level check now also measures the music (calm and hunted) and the exit hum.
+
 ### Milestone 4: creatures, objects and the Caves (levels 1–5)
 
 #### Added

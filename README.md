@@ -5,7 +5,7 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 4: all creatures and objects; the first five levels). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 5: music, sound arrows, subtitles and calmer effects; the first five levels). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
 
 ## How to play
 
@@ -19,11 +19,16 @@ You are in total darkness. **Reach the warm golden light: that's the exit.**
 | Throw a stone | Once you carry echo stones, a stone button appears left of the sonar button. **Tap** it to throw a stone ahead of you, or **press and drag** from it to aim (further drag = further throw), then let go | F (throws ahead) |
 | Pause | The **II** button at the top right, or your phone's **Back** button | Esc |
 | Choose a level | Pause, then **Choose level** (levels unlock as you escape) | |
-| Sound, music, vibration | Pause, then tap **Sound effects**, **Music** or **Vibration** to switch them on or off (remembered) | |
+| Settings | Pause, then **Settings**: sound effects, music, vibration, sound arrows, subtitles, calmer effects, text size (all remembered) | |
 
 **Sound:** play with headphones if you can: creatures are heard on the side they are on, and the walls
 echo back as the ring reaches them. If your phone is on **Mute**, the game is silent too (set it to Sound or
 Vibrate to hear it).
+
+**Playing without sound:** small coloured **arrows** at the screen edge point at sounds you can't see
+(red: a creature, gold: the exit's bell, green: a firefly, white: a stone). Turn on **Subtitles** in
+Settings to read the sounds too, e.g. "[Listener steps, left]". **Calmer effects** turns off screen
+shake, flicker and colour split.
 
 **The danger:** the creatures are blind, but they hear everything.
 
