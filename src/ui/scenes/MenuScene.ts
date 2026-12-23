@@ -81,6 +81,7 @@ export class MenuScene extends UiScene {
       this.rs,
     );
     this.world.calm = prefs.reduceMotion;
+    this.world.reticle = false;
     this.startAt = this.now;
     this.lastPingAt = -Infinity;
     this.pendingPing = null;

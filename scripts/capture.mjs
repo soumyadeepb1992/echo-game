@@ -41,15 +41,9 @@ const SHOTS = [
   { name: '25-crystal-garden', query: 'level=11&bot&seed=shot&at=ping:2&hold=40' },
   { name: '26-echo-chamber', query: 'level=13&bot&seed=shot&at=throw:1&hold=50' },
   { name: '27-silent-path', query: 'level=14&bot&seed=shot&at=ping:3&hold=40' },
-  // The futuristic trial look on level 3, next to the classic look at the same moments.
-  { name: '28-look-classic-ping', query: 'level=3&bot&seed=shot&at=ping:1&hold=14&look=classic' },
-  { name: '29-look-future-ping', query: 'level=3&bot&seed=shot&at=ping:1&hold=14&look=future' },
-  { name: '30-look-classic-big', query: 'level=3&bot&seed=shot&at=ping:2&hold=20&look=classic' },
-  { name: '31-look-future-big', query: 'level=3&bot&seed=shot&at=ping:2&hold=20&look=future' },
-  {
-    name: '32-look-future-hunt',
-    query: 'level=3&bot=caught&seed=shot&at=tick:150&hold=60&look=future',
-  },
+  // The original neon look, for comparison with 03 (the holographic look is the default).
+  { name: '28-classic-look', query: 'level=3&bot&seed=shot&at=ping:2&hold=36&look=classic' },
+  { name: '29-pause-level-name', query: 'level=11&bot&seed=shot&at=ping:1&hold=30&pause' },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });

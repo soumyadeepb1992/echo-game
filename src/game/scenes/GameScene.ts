@@ -3,7 +3,7 @@ import { LEVELS } from '../../levels';
 import { audio } from '../../services/audio';
 import { haptics, keepScreenAwake, listenToLifecycle, soundMode } from '../../services/platform';
 import { prefs } from '../../services/prefs';
-import { campaign, campaignOptions, completeLevel, playLevel } from '../../services/campaign';
+import { campaign, completeLevel, playLevel } from '../../services/campaign';
 import { meta, recordLevel } from '../../services/meta';
 import { starsFor } from '../../services/progress/stars';
 import { shareImage } from '../../services/share';
@@ -68,9 +68,6 @@ type DialogKind = 'pause' | 'settings' | 'complete' | 'naming';
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** The zone a level belongs to, from its id ("z1-03-…" → 1). */
-/** Level index (0-based) that shows the trial futuristic look in the test app: level 3. */
-const FUTURE_TRIAL_LEVEL = 2;
-
 const zoneOf = (id: string): number => Number(/^z(\d+)-/.exec(id)?.[1] ?? 1);
 
 /** Words for creature sounds in subtitles. */
@@ -100,7 +97,7 @@ export class GameScene extends Phaser.Scene {
   private worldLayer!: Phaser.GameObjects.Container;
   private hudLayer!: Phaser.GameObjects.Container;
   private hudGraphics!: Phaser.GameObjects.Graphics;
-  /** The trial look's visor: corner brackets, scan lines and a slow scanning band. */
+  /** The holographic look's visor: corner brackets, scan lines and a slow scanning band. */
   private visorBand: Phaser.GameObjects.Rectangle | null = null;
   private look: Look = 'classic';
   private vignette!: Phaser.GameObjects.Image;
@@ -240,12 +237,9 @@ export class GameScene extends Phaser.Scene {
     hudCam.ignore(this.worldLayer);
     this.setupFilters();
 
-    // The futuristic look is on trial: the test app shows it on one level only.
-    this.look =
-      this.capture?.look ??
-      (campaignOptions.allLevelsOpen && this.levelIndex === FUTURE_TRIAL_LEVEL
-        ? 'future'
-        : 'classic');
+    // The holographic look is the game's look (chosen after a trial on level 3); screenshots can
+    // still ask for the classic one.
+    this.look = this.capture?.look ?? 'future';
     this.world = new WorldRenderer(
       this,
       this.worldLayer,
@@ -349,6 +343,14 @@ export class GameScene extends Phaser.Scene {
     this.hudLayer.add(this.hudGraphics);
 
     this.pingText = this.text(left + 16, top + 14, '', 14, COLORS.textMid);
+    // Which level this is, small at the top, all the time.
+    this.text(
+      this.viewW / 2,
+      top + 16,
+      t('hud.level', { n: this.levelIndex + 1, name }),
+      12,
+      COLORS.textDim,
+    ).setOrigin(0.5, 0);
     this.invText = this.text(left + 16, top + 36, '', 13, COLORS.textDim);
     this.updatePingText();
     this.invText.setY(this.pingText.y + this.pingText.height + 4);
@@ -416,7 +418,7 @@ export class GameScene extends Phaser.Scene {
     this.stoneButton = new StoneButton(stoneX, this.viewH - bottom - 62);
   }
 
-  /** The futuristic look's visor over the screen (trial): drawn once, plus a moving band. */
+  /** The futuristic look's visor over the screen: drawn once, plus a moving band. */
   private createVisor(): void {
     const w = this.viewW;
     const h = this.viewH;
@@ -1170,7 +1172,8 @@ export class GameScene extends Phaser.Scene {
       { label: t('pause.settings'), action: () => this.openSettings() },
       { label: t('pause.map'), action: () => this.scene.start('Map') },
     ];
-    this.openDialog('pause', t('pause.title'), [], buttons);
+    const name = this.sim.level.data.name;
+    this.openDialog('pause', t('pause.titleLevel', { n: this.levelIndex + 1, name }), [], buttons);
   }
 
   /** Sound, vibration and accessibility settings (spec 8–10), saved on the device. */

@@ -87,6 +87,7 @@ const en = {
   'hud.pings': 'PINGS {n} · PAR {par}',
   'hud.pingsLeft': 'PINGS LEFT {n} · PAR {par}',
   'hud.noPings': 'NO PINGS LEFT',
+  'hud.level': '{n} · {name}',
   'hud.fireflies': 'FIREFLIES {n}/{total}',
   'hud.keys': 'KEY ×{n}',
   'hud.headphones': 'Best with headphones',
@@ -97,6 +98,7 @@ const en = {
   'intro.limit': 'Only {n} pings in this level',
   // Pause
   'pause.title': 'Paused',
+  'pause.titleLevel': 'Level {n} · {name}',
   'pause.resume': 'Resume',
   'pause.restart': 'Restart level',
   'pause.settings': 'Settings',

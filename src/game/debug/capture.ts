@@ -48,7 +48,7 @@ export interface CaptureConfig {
   readonly holdTicks: number;
   readonly settings: boolean;
   readonly subs: boolean;
-  /** `look=future|classic` forces a visual style (the trial look). */
+  /** `look=future|classic` forces a visual style (default: future). */
   readonly look: 'classic' | 'future' | null;
 }
 

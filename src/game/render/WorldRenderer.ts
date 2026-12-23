@@ -164,7 +164,9 @@ export class WorldRenderer {
   aberration = 0;
   /** "Calmer effects" (reduce flashing & motion): no wall flicker, softer white flashes. */
   calm = false;
-  /** The holographic trial look's extras, or null in the classic look. */
+  /** False hides the future look's reticle round the player (the start screen's hidden diver). */
+  reticle = true;
+  /** The holographic look's extras, or null in the classic look. */
   private readonly future: FutureLook | null;
 
   /**
@@ -181,7 +183,7 @@ export class WorldRenderer {
     grid: TileGrid,
     walls: readonly WallSegment[],
     renderScale: number,
-    look: Look = 'classic',
+    look: Look = 'future',
   ) {
     const add = Phaser.BlendModes.ADD;
     const exit = level.exit;
@@ -413,7 +415,7 @@ export class WorldRenderer {
   }
 
   draw(now: number, s: DrawState): void {
-    this.future?.draw(now, s.player, s.hidden, this.calm);
+    this.future?.draw(now, s.player, s.hidden, this.calm, this.reticle);
     this.drawWalls(now);
     this.drawFx(now, s);
     this.drawEntities(now, s);

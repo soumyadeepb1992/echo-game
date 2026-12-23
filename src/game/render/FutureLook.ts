@@ -5,7 +5,7 @@ import { TUNING } from '../../sim/tuning';
 import type { Vec2 } from '../../sim/vec';
 import { COLORS } from '../ui/theme';
 
-/** Which visual style the world is drawn in. "future" is the holographic trial look. */
+/** Which visual style the world is drawn in. "future" (holographic) is the default; "classic" is the original neon look. */
 export type Look = 'classic' | 'future';
 
 const MAGENTA = 0xff4fd8;
@@ -21,7 +21,7 @@ interface LitTile {
 }
 
 /**
- * The "future" look (trial): a holographic scan grid on the floor that the ping's wavefront lights
+ * The "future" look, the default since milestone 7: a holographic scan grid on the floor that the ping's wavefront lights
  * up, measuring ticks and a travelling spark on lit walls, a segmented rotating ping ring with a
  * magenta ghost, and a targeting reticle round the player. Only adds to the classic look; the
  * world is still revealed only by what the simulation lights.
@@ -63,7 +63,7 @@ export class FutureLook {
     this.lit.clear();
   }
 
-  draw(now: number, player: Vec2, hidden: boolean, calm: boolean): void {
+  draw(now: number, player: Vec2, hidden: boolean, calm: boolean, reticle = true): void {
     const t = this.tile;
     const f = this.floor;
     f.clear();
@@ -100,6 +100,7 @@ export class FutureLook {
     // Targeting reticle round the player: a slowly turning hexagon and four corner brackets.
     const g = this.top;
     g.clear();
+    if (!reticle) return;
     const px = player.x * t;
     const py = player.y * t;
     const spin = calm ? 0 : now * 0.0005;
