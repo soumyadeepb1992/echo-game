@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 7: levels 6–15 (zones 2 and 3)
+
+#### Added
+
+- **Zone 2, the Sunken Station**: 6 *Puddles* (water splashes even when you sneak: find the dry way
+  past two Sleepers), 7 *Lever Hall* (levers open doors but clank: pull them while the hunter is
+  far), 8 *Lockers* (stand still in an alcove and a hunter walks right past you), 9 *Footprints*
+  (a Stalker follows the trail of your footsteps: sneak and it loses you), 10 *Blackout Run* (the
+  station floods from below: run, but sneak past the Sleeper).
+- **Zone 3, the Hollow**: 11 *Crystal Garden* (crystal walls bounce your ping onto walls you can't
+  see), 12 *Mimic* (a creature that copies the exit's call; your ping shows what it is), 13 *Echo
+  Chamber* (sound carries twice as far: sneak, and one stone pulls the exit's guard away), 14
+  *Silent Path* (a maze with only three pings: light the way with stones and moss), 15 *The Deep*
+  (the finale: drowned hall, locker hall with a lever, and a false exit).
+- **Level map by zone**: one page per zone with its own colour, ‹ › to move between them; it opens
+  on the zone you're playing. The total shows stars out of 45.
+- Levels can now limit pings (`pingLimit`): the intro card says "Only 3 pings in this level", the
+  counter counts down and turns pink at zero, and the sonar button is crossed out.
+- Levels can make sound carry further (`echo`): footsteps, pings, levers and stones are heard that
+  many times further away, and pings reach that much further too.
+
+#### Changed
+
+- Every level's test route now collects all three fireflies, so a three-star run is proven possible
+  for all 15 levels (zone 1's routes were extended).
+- The test bot can walk to a tile along the shortest dry path (`find` steps), which keeps the longer
+  routes short and readable.
+
 ### Milestone 6: start screen, menus, stars, name and the shareable result card
 
 #### Added
@@ -18,7 +46,8 @@ All notable changes to this project are documented here. The format is based on
 - **First launch** still goes straight into level 1 with no menus; every later launch opens the start
   screen.
 - **Level map**: zone 1's levels on a winding path with your stars, locks on levels not yet open
-  and a ring on the current one; zones 2 and 3 are shown as coming in a later update.
+  and a ring on the current one; zones 2 and 3 are shown as coming in a later update (milestone 7
+  added them).
 - **Stars** (spec 3.6): ★ escape, ★★ also all three fireflies, ★★★ also par pings or fewer.
 - **Level intro card**: level number, name, par, fireflies and your best stars as the level starts.
 - **Level complete**: the exit light floods the screen, the stars land one by one with a chime each,

@@ -5,7 +5,7 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 6: start screen, level map, stars, your name and a shareable result card; the first five levels). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 7: all 15 levels in three zones, plus the start screen, level map, stars, your name and a shareable result card). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
 
 ## How to play
 
@@ -60,9 +60,16 @@ walls** (violet) bounce your ping round corners; a **flood** rises behind you in
 **Stars:** ★ escape; ★★ also collect all 3 fireflies; ★★★ also use par pings or fewer (shown at the top as `PINGS · PAR`).
 After your first escape you choose a name (or skip, and get one like Diver_4821); change it in **Profile**.
 
-**The levels so far (zone 1, the Caves):** 1 *First Ping* (no creatures), 2 *Soft Steps* (Sleepers),
-3 *The Listener*, 4 *Stone's Throw* (lure the guard away), 5 *Two Hunters* (split them up with two
-stones).
+**The levels:**
+
+- **Zone 1, the Caves:** 1 *First Ping* (no creatures), 2 *Soft Steps* (Sleepers), 3 *The Listener*,
+  4 *Stone's Throw* (lure the guard away), 5 *Two Hunters* (split them up with two stones).
+- **Zone 2, the Sunken Station:** 6 *Puddles* (find the dry way), 7 *Lever Hall* (pull levers when
+  it's safe), 8 *Lockers* (hide in alcoves), 9 *Footprints* (a Stalker follows your steps: sneak),
+  10 *Blackout Run* (outrun the rising water).
+- **Zone 3, the Hollow:** 11 *Crystal Garden* (crystal walls bounce your ping), 12 *Mimic* (not every
+  call is the exit), 13 *Echo Chamber* (every sound carries), 14 *Silent Path* (only three pings),
+  15 *The Deep* (everything at once).
 
 ## Play the latest build on your phone
 
