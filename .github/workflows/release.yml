@@ -1,0 +1,191 @@
+# Release: on a version tag (vX.Y.Z) pushed by the developer, build the signed APK and AAB and
+# attach them to a GitHub Release with the notes from CHANGELOG.md (spec 13.1, 13.2).
+#
+# Security: never pull_request_target; never runs for pull requests. The signing secrets are read
+# only by the tag job, which also checks that the repository owner pushed the tag. The manual dry
+# run builds an UNSIGNED release (it reads no secrets) only to prove the release build works.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run_version:
+        description: 'Dry run only (unsigned, no release): version to build, e.g. 1.0.0'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed APK + AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Tags only from the owner; the manual dry run from anyone who can run workflows (write access).
+    if: >-
+      github.repository == 'soumyadeepb1992/echo-game' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (startsWith(github.ref, 'refs/tags/v') && github.actor == github.repository_owner))
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version from the tag
+        id: version
+        env:
+          DRY_VERSION: ${{ inputs.dry_run_version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$DRY_VERSION"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::'$version' is not a version like 1.2.3 (tags must look like v1.2.3)."
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
+          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ]; then
+            echo "::error::minor and patch must be at most 99 (versionCode = major*10000 + minor*100 + patch)."
+            exit 1
+          fi
+          code=$((major * 10000 + minor * 100 + patch))
+          echo "name=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "versionName $version, versionCode $code"
+
+      - name: package.json and CHANGELOG.md match the tag
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          pkg=$(node -p "require('./package.json').version")
+          if [ "$pkg" != "$VERSION" ]; then
+            echo "::error::package.json says $pkg but the tag says $VERSION. Update package.json first."
+            exit 1
+          fi
+          if ! grep -q "^## \[$VERSION\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section. Move 'Unreleased' to it first."
+            exit 1
+          fi
+
+      - name: Signing secrets
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KEYSTORE_BASE64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASSWORD" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$KEY_PASSWORD" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Add them in GitHub: Settings → Secrets and variables → Actions (see README, 'Releasing')."
+            exit 1
+          fi
+          # Decoded into the runner's temp folder only; the runner is discarded after the job.
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/echo-upload.keystore"
+          {
+            echo "ECHO_RELEASE_KEYSTORE=$RUNNER_TEMP/echo-upload.keystore"
+            echo "ECHO_RELEASE_STORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ECHO_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ECHO_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Check (lint, types, format, tests, web build)
+        run: npm run check
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Capacitor sync
+        run: npx cap sync android
+
+      - name: Build release APK and AAB
+        working-directory: android
+        env:
+          ECHO_VERSION_CODE: ${{ steps.version.outputs.code }}
+          ECHO_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
+
+      - name: Name the files
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          mkdir -p out
+          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$apk" "out/echo-v$VERSION.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/echo-v$VERSION.aab"
+          ls -l out
+
+      - name: Check the signature
+        if: github.event_name == 'push'
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs out/*.apk | grep -v -i "password"
+          jarsigner -verify out/*.aab | tail -1
+
+      - name: Release notes from CHANGELOG.md
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "**Install on Android:** download \`echo-v$VERSION.apk\` below on the phone and open it."
+            echo "The \`.aab\` file is for uploading to Google Play."
+          } >> notes.md
+          cat notes.md
+
+      - name: GitHub Release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Echo v${{ steps.version.outputs.name }}
+          body_path: notes.md
+          files: |
+            out/echo-v${{ steps.version.outputs.name }}.apk
+            out/echo-v${{ steps.version.outputs.name }}.aab
+          fail_on_unmatched_files: true
+
+      - name: Dry run files (unsigned, not installable)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: echo-release-dry-run
+          path: out/
+          retention-days: 3

@@ -12,6 +12,9 @@ def echoVersionCode = (System.getenv("ECHO_VERSION_CODE") ?: "1").toInteger()
 def echoVersionName = System.getenv("ECHO_VERSION_NAME") ?: "0.1.0-local"
 // Stable debug key, decoded by CI from the ANDROID_DEBUG_KEYSTORE_BASE64 secret. Never committed.
 def echoDebugKeystore = System.getenv("ECHO_DEBUG_KEYSTORE")
+// Play upload key, decoded by release.yml from the ANDROID_KEYSTORE_* secrets (spec 13.2). Never
+// committed. Without it the release build is unsigned (release.yml's dry run only checks it builds).
+def echoReleaseKeystore = System.getenv("ECHO_RELEASE_KEYSTORE")
 
 android {
     namespace = "com.soumyadeepb1992.echo"
@@ -38,6 +41,14 @@ android {
                 keyPassword "android"
             }
         }
+        release {
+            if (echoReleaseKeystore) {
+                storeFile file(echoReleaseKeystore)
+                storePassword System.getenv("ECHO_RELEASE_STORE_PASSWORD")
+                keyAlias System.getenv("ECHO_RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("ECHO_RELEASE_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
@@ -46,6 +57,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
+            if (echoReleaseKeystore) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
