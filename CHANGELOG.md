@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 7b: Daily Dive
+
+- **Daily Dive**: one new cave a day, the same for every player (the day changes at 00:00 UTC,
+  05:30 in India). It opens after level 3 (always open in the test app), from the main menu.
+- Each day has one twist from a pool of eight: Sleepers along the way, flooded caves, two guards
+  to move with stones, a Mimic, a strict ping limit, no glow moss, two Sleepers at the exit, or
+  crystal caves. The intro and the hint say which.
+- The cave is built from rooms the generator knows how to make fair, and it writes its own bot
+  route; a candidate is used only once the bot escapes it with all three fireflies within par
+  on five seeds, otherwise the next candidate of the same day is tried.
+- **Streak**: finishing the day's dive extends it, missing a day breaks it. The menu shows the
+  current and best streak and says "done today"; replays keep the day's best result.
+- The result card says "Daily Dive · streak N" and the date; Share works as for levels.
+- Tests: 365 consecutive days are generated and played (valid, three stars possible, 25–110 s for
+  the bot, every twist used), and twist checks (no stones → caught by the guard; walking past
+  Sleepers → caught).
+
 ### Milestone 7: levels 6–15 (zones 2 and 3)
 
 #### Added

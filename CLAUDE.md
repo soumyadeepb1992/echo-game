@@ -53,7 +53,8 @@ Decisions log) whenever a design decision changes.
   haptics. Game code talks to services only through their interfaces, so Supabase (milestone 9) slots in
   behind `VITE_AUTH_BACKEND` without rewrites.
 - `src/levels/`: level JSON + bot routes. **Every level ships with a bot route that a test plays to
-  completion**, and every level has a `twist`. Daily Dive levels are generated with their own bot route.
+  completion**, and every level has a `twist`. Daily Dive levels are generated with their own bot route
+  (`src/sim/daily.ts`; `tests/sim/daily.test.ts` plays 365 days; capture with `daily=YYYY-MM-DD`).
   Tile legend and fields: top of `src/sim/level.ts`. Every level has 3 fireflies, passes `validateLevel`
   and its bot route on several seeds (`tests/sim/levels.test.ts`); the route must collect all 3 fireflies
   within par (three stars possible). Add a "twist matters" case there (the route without the key move

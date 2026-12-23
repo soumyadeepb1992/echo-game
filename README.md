@@ -5,7 +5,7 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 7: all 15 levels in three zones, plus the start screen, level map, stars, your name and a shareable result card). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 7b: all 15 levels in three zones and the Daily Dive, plus the start screen, level map, stars, your name and a shareable result card). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
 
 ## How to play
 
