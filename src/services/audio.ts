@@ -15,6 +15,79 @@ interface Spatial {
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+/**
+ * Each zone's music (spec 8: "minimal ambient drones per zone that rise in intensity when a
+ * creature is alerted"): a slow pad that moves through a few chords, and sparse notes on top.
+ * Tension makes the notes come faster, the pad brighter, and adds a low pulse.
+ */
+export interface ZoneMusic {
+  /** Lowest pad note, Hz (kept above ~200 Hz so phone speakers play it). */
+  readonly root: number;
+  /** Scale for the notes, in semitones above the root. */
+  readonly scale: readonly number[];
+  /** Chord roots, in semitones above the root, one per chord. */
+  readonly chords: readonly number[];
+  /** Pad voicing, semitones above each chord root. */
+  readonly voicing: readonly number[];
+  /** Seconds per chord. */
+  readonly chordSeconds: number;
+  /** Seconds between notes when calm, and when hunted. */
+  readonly noteCalm: number;
+  readonly noteHunted: number;
+  /** Partials of a note: [frequency ratio, level]. */
+  readonly bell: readonly (readonly [number, number])[];
+}
+
+export const ZONE_MUSIC: Readonly<Record<number, ZoneMusic>> = {
+  // 1. The Caves: A minor, dark and slow, with a stony bell.
+  1: {
+    root: 220,
+    scale: [0, 3, 5, 7, 10, 12, 15, 19],
+    chords: [0, -4, 3, -2],
+    voicing: [0, 7, 12, 15],
+    chordSeconds: 12,
+    noteCalm: 3.2,
+    noteHunted: 0.9,
+    bell: [
+      [1, 1],
+      [2.76, 0.28],
+      [5.4, 0.08],
+    ],
+  },
+  // 2. The Flooded Tunnels: D dorian, rounder, watery notes.
+  2: {
+    root: 233.1,
+    scale: [0, 2, 3, 7, 9, 12, 14, 19],
+    chords: [0, 5, -2, 3],
+    voicing: [0, 7, 14, 15],
+    chordSeconds: 14,
+    noteCalm: 2.8,
+    noteHunted: 0.8,
+    bell: [
+      [1, 1],
+      [2, 0.35],
+      [3.01, 0.1],
+    ],
+  },
+  // 3. The Crystal Depths: E lydian, glassy and bright.
+  3: {
+    root: 246.9,
+    scale: [0, 4, 6, 7, 11, 12, 16, 18],
+    chords: [0, 2, -5, 4],
+    voicing: [0, 7, 11, 16],
+    chordSeconds: 10,
+    noteCalm: 2.4,
+    noteHunted: 0.7,
+    bell: [
+      [1, 1],
+      [3.98, 0.3],
+      [8.1, 0.12],
+    ],
+  },
+};
+
+const semis = (root: number, s: number): number => root * Math.pow(2, s / 12);
+
 export class AudioEngine {
   private ctx: Ctx | null = null;
   /** The real-time context (null when rendering offline for measurements). */
@@ -37,7 +110,15 @@ export class AudioEngine {
   private chargeOsc: OscillatorNode | null = null;
   private chargeGain: GainNode | null = null;
   private flood: { gain: GainNode; filter: BiquadFilterNode } | null = null;
-  private hum: { gain: GainNode; pan: StereoPannerNode } | null = null;
+  private hums = new Map<string, { gain: GainNode; pan: StereoPannerNode }>();
+  private zone: ZoneMusic = ZONE_MUSIC[1] as ZoneMusic;
+  private chordIndex = 0;
+  private nextChordAt = 0;
+  private nextNoteAt = 0;
+  private nextPulseAt = 0;
+  private lastNote = -1;
+  private musicTension = 0;
+  private padFilter: BiquadFilterNode | null = null;
   private listenerX = 0;
   private listenerY = 0;
   private muted = false;
@@ -151,6 +232,7 @@ export class AudioEngine {
 
     this.noise = this.makeNoise(1.5);
     if (ambience) this.startDrone();
+    this.startMusic();
   }
 
   private makeNoise(seconds: number): AudioBuffer {
@@ -374,6 +456,148 @@ export class AudioEngine {
       this.drip();
       this.nextDripAt = now + 2.5 + Math.random() * 5;
     }
+    this.musicTension = k;
+    this.scheduleMusic(0.25);
+  }
+
+  // Music ---------------------------------------------------------------------------------------
+
+  private startMusic(): void {
+    const ctx = this.ctx as Ctx;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+    filter.Q.value = 0.7;
+    filter.connect(this.music as GainNode);
+    const send = ctx.createGain();
+    send.gain.value = 0.5;
+    filter.connect(send).connect(this.reverbSend as GainNode);
+    this.padFilter = filter;
+    this.chordIndex = 0;
+    this.nextChordAt = ctx.currentTime + 0.5;
+    this.nextNoteAt = ctx.currentTime + 2;
+    this.nextPulseAt = ctx.currentTime;
+  }
+
+  /** The zone whose music plays (1 = the Caves). Changing zone moves to its first chord. */
+  setZone(zone: number): void {
+    const next = ZONE_MUSIC[zone] ?? ZONE_MUSIC[1];
+    if (!next || next === this.zone) return;
+    this.zone = next;
+    this.chordIndex = 0;
+    if (this.ctx) this.nextChordAt = this.ctx.currentTime + 0.5;
+  }
+
+  /**
+   * Plays the music for `seconds` without the game running (for measuring its level offline;
+   * see scripts/audio-levels.mjs).
+   */
+  previewMusic(seconds: number, tension: number): void {
+    this.musicTension = clamp01(tension);
+    this.scheduleMusic(seconds);
+  }
+
+  /** Schedules the pad chords, notes and pulse that start within `horizon` seconds. */
+  private scheduleMusic(horizon: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.padFilter || (!this.offline && ctx.state !== 'running')) return;
+    const z = this.zone;
+    const k = this.musicTension;
+    const now = ctx.currentTime;
+    const until = now + horizon;
+    this.padFilter.frequency.setTargetAtTime(900 + 1300 * k, now, 0.8);
+    // After a long pause, don't play the backlog.
+    if (this.nextChordAt < now - 1) this.nextChordAt = now;
+    if (this.nextNoteAt < now - 1) this.nextNoteAt = now;
+    if (this.nextPulseAt < now - 1) this.nextPulseAt = now;
+
+    while (this.nextChordAt < until) {
+      const chord = z.chords[this.chordIndex % z.chords.length] ?? 0;
+      this.chordIndex++;
+      this.padChord(z, chord, this.nextChordAt, z.chordSeconds + 3);
+      this.nextChordAt += z.chordSeconds;
+    }
+    while (this.nextNoteAt < until) {
+      this.bellNote(z, this.nextNoteAt, 0.5 + 0.5 * k);
+      const gap = z.noteCalm + (z.noteHunted - z.noteCalm) * k;
+      this.nextNoteAt += gap * (0.6 + Math.random() * 0.8);
+    }
+    // A low, muffled pulse under the music while something hunts you.
+    while (this.nextPulseAt < until) {
+      if (k > 0.3) this.pulseNote(z, this.nextPulseAt, (k - 0.3) / 0.7);
+      this.nextPulseAt += 0.75 - 0.3 * k;
+    }
+  }
+
+  private padChord(z: ZoneMusic, chord: number, t: number, length: number): void {
+    const ctx = this.ctx as Ctx;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.009, t + 3);
+    env.gain.setValueAtTime(0.009, t + length - 3);
+    env.gain.linearRampToValueAtTime(0, t + length);
+    env.connect(this.padFilter as BiquadFilterNode);
+    for (const v of z.voicing) {
+      const f = semis(z.root, chord + v);
+      for (const detune of [-5, 5]) {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = f;
+        o.detune.value = detune;
+        o.connect(env);
+        o.start(t);
+        o.stop(t + length + 0.05);
+      }
+    }
+  }
+
+  private bellNote(z: ZoneMusic, t: number, level: number): void {
+    const ctx = this.ctx as Ctx;
+    let i = Math.floor(Math.random() * z.scale.length);
+    if (i === this.lastNote) i = (i + 1 + Math.floor(Math.random() * 2)) % z.scale.length;
+    this.lastNote = i;
+    const f = semis(z.root * 2, z.scale[i] ?? 0);
+    const pan = Math.random() * 1.2 - 0.6;
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.022 * level, t + 0.015);
+    env.gain.exponentialRampToValueAtTime(0.0005, t + 3);
+    env.connect(p).connect(this.music as GainNode);
+    const send = ctx.createGain();
+    send.gain.value = 0.7;
+    p.connect(send).connect(this.reverbSend as GainNode);
+    for (const [ratio, v] of z.bell) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f * ratio;
+      const g = ctx.createGain();
+      g.gain.value = v;
+      o.connect(g).connect(env);
+      o.start(t);
+      o.stop(t + 3.05);
+    }
+  }
+
+  private pulseNote(z: ZoneMusic, t: number, level: number): void {
+    const ctx = this.ctx as Ctx;
+    const chord = z.chords[(this.chordIndex + z.chords.length - 1) % z.chords.length] ?? 0;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = semis(z.root, chord);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 700;
+    f.Q.value = 3;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.045 * level, t + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
+    o.connect(f)
+      .connect(env)
+      .connect(this.music as GainNode);
+    o.start(t);
+    o.stop(t + 0.4);
   }
 
   /** A distant water drip somewhere in the cave. */
@@ -770,22 +994,25 @@ export class AudioEngine {
     this.flood.filter.frequency.setTargetAtTime(500 + 1500 * k, now, 0.2);
   }
 
-  /** A firefly's faint hum when you are near one (0 = none; pan -1..1). */
-  setFireflyHum(level: number, pan: number): void {
+  /** A steady hum made of `partials` ([Hz, level]), faded to `level` (0..1) and panned. */
+  private setHum(
+    key: string,
+    partials: readonly (readonly [number, number])[],
+    max: number,
+    level: number,
+    pan: number,
+  ): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const k = clamp01(level);
-    if (!this.hum) {
+    let hum = this.hums.get(key);
+    if (!hum) {
       if (k === 0 || !this.ready()) return;
       const gain = ctx.createGain();
       gain.gain.value = 0;
       const p = ctx.createStereoPanner();
       gain.connect(p).connect(this.sfx as GainNode);
-      for (const [f, v] of [
-        [1180, 0.5],
-        [1187, 0.5],
-        [2365, 0.2],
-      ] as const) {
+      for (const [f, v] of partials) {
         const o = ctx.createOscillator();
         o.frequency.value = f;
         const g = ctx.createGain();
@@ -793,11 +1020,43 @@ export class AudioEngine {
         o.connect(g).connect(gain);
         o.start();
       }
-      this.hum = { gain, pan: p };
+      hum = { gain, pan: p };
+      this.hums.set(key, hum);
     }
     const now = ctx.currentTime;
-    this.hum.gain.gain.setTargetAtTime(0.02 * k, now, 0.15);
-    this.hum.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.1);
+    hum.gain.gain.setTargetAtTime(max * k, now, 0.15);
+    hum.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.1);
+  }
+
+  /** A firefly's faint hum when you are near one (0 = none; pan -1..1). */
+  setFireflyHum(level: number, pan: number): void {
+    this.setHum(
+      'firefly',
+      [
+        [1180, 0.5],
+        [1187, 0.5],
+        [2365, 0.2],
+      ],
+      0.02,
+      level,
+      pan,
+    );
+  }
+
+  /** The exit's warm hum as you get close (spec 8; 0 = none; pan -1..1). */
+  setExitHum(level: number, pan: number): void {
+    this.setHum(
+      'exit',
+      [
+        [392, 0.5],
+        [393.5, 0.4],
+        [587.3, 0.35],
+        [784, 0.15],
+      ],
+      0.035,
+      level,
+      pan,
+    );
   }
 
   /** You slip into a hiding alcove: a soft hush. */
