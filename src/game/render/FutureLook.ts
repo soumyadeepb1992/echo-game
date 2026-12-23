@@ -184,16 +184,23 @@ export class FutureLook {
     now: number,
     calm: boolean,
   ): void {
-    if (radius < 4) return;
+    // Only rings bigger than a tile: footstep ripples stay plain.
+    if (radius < this.tile) return;
     const n = 40;
     const spin = calm ? 0 : now * 0.0007;
+    const r = radius + 5;
     g.lineStyle(1.4, color, alpha * 0.7);
+    // Each segment is 3 straight pieces in one path (Phaser draws any arc with ~100 lines).
+    g.beginPath();
     for (let i = 0; i < n; i += 2) {
       const a = spin + (i / n) * Math.PI * 2;
-      g.beginPath();
-      g.arc(cx, cy, radius + 5, a, a + (Math.PI * 2) / n);
-      g.strokePath();
+      const step = (Math.PI * 2) / n / 3;
+      g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      for (let k = 1; k <= 3; k++) {
+        g.lineTo(cx + Math.cos(a + k * step) * r, cy + Math.sin(a + k * step) * r);
+      }
     }
+    g.strokePath();
     g.lineStyle(1, MAGENTA, alpha * 0.4);
     g.strokeCircle(cx, cy, Math.max(1, radius - 4));
   }

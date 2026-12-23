@@ -456,10 +456,20 @@ export class GameScene extends Phaser.Scene {
   private createVisor(): void {
     const w = this.viewW;
     const h = this.viewH;
+    // Faint scan lines across the whole view: one tiny repeating texture (hundreds of separate
+    // lines would be redrawn every frame).
+    const key = 'visor-scanline';
+    if (!this.textures.exists(key)) {
+      const tex = this.textures.createCanvas(key, 4, 3);
+      const ctx = tex?.getContext();
+      if (tex && ctx) {
+        ctx.fillStyle = 'rgba(45, 226, 230, 0.035)';
+        ctx.fillRect(0, 0, 4, 1);
+        tex.refresh();
+      }
+    }
+    const lines = this.add.tileSprite(0, 0, w, h, key).setOrigin(0, 0);
     const g = this.add.graphics();
-    // Faint scan lines across the whole view.
-    g.lineStyle(1, COLORS.cyan, 0.035);
-    for (let y = 0; y < h; y += 3) g.lineBetween(0, y, w, y);
     // Corner brackets of a diver's visor.
     const m = 6;
     const l = 24;
@@ -477,8 +487,9 @@ export class GameScene extends Phaser.Scene {
       .rectangle(0, -80, w, 60, COLORS.cyan, 0.035)
       .setOrigin(0, 0)
       .setBlendMode(Phaser.BlendModes.ADD);
-    this.hudLayer.addAt(g, 0);
-    this.hudLayer.addAt(this.visorBand, 1);
+    this.hudLayer.addAt(lines, 0);
+    this.hudLayer.addAt(g, 1);
+    this.hudLayer.addAt(this.visorBand, 2);
   }
 
   private updatePingText(): void {
