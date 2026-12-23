@@ -7,7 +7,7 @@ import type { BotStep } from '../../sim/level';
  * The scene then runs on a virtual clock, so captures don't depend on how fast the machine draws:
  * it fast-forwards to a moment, plays `hold` frames at exactly 60 fps, and then stops.
  *
- * - `level=N` picks level N (1-based, default 1).
+ * - `level=N` picks level N (1-based, default 1); `daily=YYYY-MM-DD` picks that day's Daily Dive.
  * - `bot` plays the level's bot route; `bot=caught` plays a route that walks into the Listener of
  *   level 3.
  * - `seed=x` fixes the seed.
@@ -50,6 +50,8 @@ export interface CaptureConfig {
   readonly subs: boolean;
   /** `look=future|classic` forces a visual style (default: future). */
   readonly look: 'classic' | 'future' | null;
+  /** `daily=YYYY-MM-DD` plays that day's Daily Dive instead of a level. */
+  readonly daily: string | null;
 }
 
 /** Ticks simulated per frame while fast-forwarding to the moment. */
@@ -91,6 +93,7 @@ export function readCaptureConfig(): CaptureConfig | null {
     settings: q.has('settings'),
     subs: q.has('subs'),
     look: q.get('look') === 'future' ? 'future' : q.get('look') === 'classic' ? 'classic' : null,
+    daily: /^\d{4}-\d{2}-\d{2}$/.test(q.get('daily') ?? '') ? q.get('daily') : null,
   };
 }
 

@@ -43,6 +43,11 @@ const SHOTS = [
   { name: '27-silent-path', query: 'level=14&bot&seed=shot&at=ping:3&hold=40' },
   // The original neon look, for comparison with 03 (the holographic look is the default).
   { name: '28-classic-look', query: 'level=3&bot&seed=shot&at=ping:2&hold=36&look=classic' },
+  { name: '30-daily-dive', query: 'daily=2026-12-24&bot&seed=shot&at=ping:2&hold=36' },
+  {
+    name: '31-daily-result',
+    query: 'daily=2026-12-24&bot&seed=shot&at=status:escaped&hold=60&ms=50',
+  },
   { name: '29-pause-level-name', query: 'level=11&bot&seed=shot&at=ping:1&hold=30&pause' },
 ];
 

@@ -5,7 +5,11 @@ import { COLORS, FONT } from '../../game/ui/theme';
 import menuCave from '../../levels/menu-cave.json';
 import { audio } from '../../services/audio';
 import { exitApp, haptics, isNative } from '../../services/platform';
+import { campaign, campaignOptions } from '../../services/campaign';
+import { meta } from '../../services/meta';
+import { liveStreak } from '../../services/progress/merge';
 import { prefs } from '../../services/prefs';
+import { utcDay } from '../../sim/daily';
 import { FixedTimestep } from '../../sim/fixedTimestep';
 import { parseLevel } from '../../sim/level';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
@@ -47,6 +51,7 @@ export class MenuScene extends UiScene {
   private letters: Phaser.GameObjects.Text[] = [];
   private tagline!: Phaser.GameObjects.Text;
   private tapText!: Phaser.GameObjects.Text;
+  private streakText: Phaser.GameObjects.Text | null = null;
   private startAt = 0;
   private tappedAt: number | null = null;
   private lastPingAt = -Infinity;
@@ -135,17 +140,41 @@ export class MenuScene extends UiScene {
     const h = 50;
     const items = [
       { label: t('menu.play'), action: () => this.go('Map'), style: 'primary' as const },
-      { label: t('menu.dailySoon'), action: () => undefined, disabled: true },
+      this.dailyButton(),
       { label: t('menu.settings'), action: () => this.go('Settings') },
       { label: t('menu.profile'), action: () => this.go('Profile') },
       { label: t('menu.credits'), action: () => this.go('Credits') },
     ];
     let y = Math.max(cy + size + 40, this.viewH - this.safe.bottom - 24 - items.length * (h + 10));
+    // Spec 6.1: current and best Daily Dive streaks on the main menu.
+    const streak = meta.progress.daily;
+    this.streakText =
+      streak.best > 0
+        ? this.text(
+            this.viewW / 2,
+            y - 16,
+            t('menu.streak', { n: liveStreak(streak, utcDay(Date.now())), best: streak.best }),
+            13,
+            '#ffd27a',
+          ).setAlpha(0)
+        : null;
     for (const it of items) {
       this.buttons.add({ x: this.viewW / 2, y: y + h / 2, w, h, ...it });
       y += h + 10;
     }
     this.updateIntro(this.now);
+  }
+
+  /** Daily Dive: opens after level 3 (spec 6.1); says so once today's dive is done. */
+  private dailyButton(): { label: string; action: () => void; disabled?: boolean } {
+    const open = campaignOptions.allLevelsOpen || campaign.unlocked >= 3;
+    if (!open) return { label: t('menu.dailyLocked'), action: () => undefined, disabled: true };
+    const today = utcDay(Date.now());
+    const done = meta.progress.daily.lastCompletedDay === today;
+    return {
+      label: done ? t('menu.dailyDone') : t('menu.daily'),
+      action: () => this.go('Game', { daily: today }),
+    };
   }
 
   protected override buttonsLive(): boolean {
@@ -229,6 +258,7 @@ export class MenuScene extends UiScene {
     for (let i = 0; i < this.buttons.count; i++) {
       this.buttons.setAlpha(i, tapped ? Phaser.Math.Clamp((since - 150 - i * 80) / 260, 0, 1) : 0);
     }
+    this.streakText?.setAlpha(tapped ? Phaser.Math.Clamp((since - 150) / 260, 0, 1) : 0);
   }
 
   protected back(): void {

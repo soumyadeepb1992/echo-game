@@ -81,6 +81,12 @@ export function daysBetween(a: string, b: string): number {
   return Math.round(ms / 86_400_000);
 }
 
+/** The streak as it stands on `today`: it is broken once a whole day passes without a dive. */
+export function liveStreak(streak: DailyStreak, today: string): number {
+  if (streak.lastCompletedDay === null) return 0;
+  return daysBetween(streak.lastCompletedDay, today) <= 1 ? streak.current : 0;
+}
+
 /** Updates the Daily Dive streak for a completion on `day`. Same-day repeats don't count twice. */
 export function applyDailyCompletion(streak: DailyStreak, day: string): DailyStreak {
   if (streak.lastCompletedDay === null) {

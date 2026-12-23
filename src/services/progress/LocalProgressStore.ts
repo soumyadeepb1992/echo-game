@@ -79,7 +79,14 @@ export class LocalProgressStore implements ProgressStore {
   async recordDailyDive(day: string, result: LevelResult): Promise<DailyStreak> {
     const cur = await this.load();
     const daily = applyDailyCompletion(cur.daily, day);
-    await this.save({ ...cur, daily, totalPings: cur.totalPings + result.pings });
+    // The day's best result is kept like a level's, so replays keep the best (spec 6.1).
+    const best = applyLevelResult(cur.levels[result.levelId], result, this.now().toISOString());
+    await this.save({
+      ...cur,
+      levels: { ...cur.levels, [result.levelId]: best },
+      daily,
+      totalPings: cur.totalPings + result.pings,
+    });
     return daily;
   }
 

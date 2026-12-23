@@ -40,6 +40,17 @@ export async function recordLevel(result: LevelResult): Promise<LevelProgress | 
   return before;
 }
 
+/** Saves a finished Daily Dive (streak and the day's best); returns the previous best that day. */
+export async function recordDaily(
+  day: string,
+  result: LevelResult,
+): Promise<LevelProgress | undefined> {
+  const before = meta.progress.levels[result.levelId];
+  await services.progress.recordDailyDive(day, result);
+  meta.progress = await services.progress.load();
+  return before;
+}
+
 /** Saves the chosen (or generated) username; the name must already be valid. */
 export async function saveUsername(name: string): Promise<User> {
   meta.user = await services.auth.saveGuest(name);

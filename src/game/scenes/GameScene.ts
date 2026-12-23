@@ -4,7 +4,8 @@ import { audio } from '../../services/audio';
 import { haptics, keepScreenAwake, listenToLifecycle, soundMode } from '../../services/platform';
 import { prefs } from '../../services/prefs';
 import { campaign, completeLevel, playLevel } from '../../services/campaign';
-import { meta, recordLevel } from '../../services/meta';
+import { meta, recordDaily, recordLevel } from '../../services/meta';
+import { applyDailyCompletion } from '../../services/progress/merge';
 import { starsFor } from '../../services/progress/stars';
 import { shareImage } from '../../services/share';
 import { NAME_DONE, type NameSceneData } from '../../ui/scenes/NameScene';
@@ -13,6 +14,7 @@ import { applyRow, settingRows } from '../../ui/settingsRows';
 import { starText, t, type StringKey } from '../../ui/strings';
 import type { StarCount } from '../../services/progress/ProgressStore';
 import { BotDriver } from '../../sim/bot';
+import { dailyDive, type DailyDive } from '../../sim/daily';
 import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
 import { TUNING } from '../../sim/tuning';
@@ -60,6 +62,15 @@ const TAP_THROW = 5;
 export interface GameSceneData {
   /** Index into LEVELS; defaults to the level the campaign is on. */
   readonly level?: number;
+  /** A UTC day, "YYYY-MM-DD": play that day's Daily Dive instead of a level. */
+  readonly daily?: string;
+}
+
+/** "24 Dec 2026" for a "YYYY-MM-DD" day. */
+export function dailyDate(day: string): string {
+  const [y = '', m = '1', d = '1'] = day.split('-');
+  const months = t('daily.months').split(',');
+  return t('daily.date', { d: String(Number(d)), m: months[Number(m) - 1] ?? m, y });
 }
 
 /** What covers the level: a menu, the level-complete sequence, or the name screen over it. */
@@ -132,6 +143,9 @@ export class GameScene extends Phaser.Scene {
   private facing: Vec2 = { x: 0, y: -1 };
   private nextExitCallAt = 0;
   private levelIndex = 0;
+  /** The Daily Dive being played, or null in a campaign level. */
+  private daily: DailyDive | null = null;
+  private dailyDay: string | null = null;
   private pauseButton = { x: 0, y: 0, r: 26 };
   private pausePointer: number | null = null;
   private pendingPing: number | null = null;
@@ -168,6 +182,19 @@ export class GameScene extends Phaser.Scene {
 
   init(data: GameSceneData): void {
     this.levelIndex = Math.min(LEVELS.length - 1, Math.max(0, data.level ?? campaign.current));
+    this.dailyDay = data.daily ?? null;
+  }
+
+  /** What to restart with: the same level, or the same day's Daily Dive. */
+  private sameLevel(): GameSceneData {
+    return this.daily ? { daily: this.daily.day } : { level: this.levelIndex };
+  }
+
+  /** "Level 3 · The Listener", or "Daily Dive · 24 Dec 2026". */
+  private fullTitle(): string {
+    return this.daily
+      ? t('daily.title', { date: dailyDate(this.daily.day) })
+      : t('pause.titleLevel', { n: this.levelIndex + 1, name: this.sim.level.data.name });
   }
 
   create(): void {
@@ -181,9 +208,11 @@ export class GameScene extends Phaser.Scene {
 
     this.capture = readCaptureConfig();
     if (this.capture) this.levelIndex = Math.min(LEVELS.length - 1, this.capture.level);
-    const level = LEVELS[this.levelIndex];
+    const day = this.capture ? this.capture.daily : this.dailyDay;
+    this.daily = day ? dailyDive(day) : null;
+    const level = this.daily?.level ?? LEVELS[this.levelIndex];
     if (!level) throw new Error('no levels');
-    if (!this.capture) playLevel(this.levelIndex);
+    if (!this.capture && !this.daily) playLevel(this.levelIndex);
     if (this.capture) {
       useVirtualClock(this.game.loop);
       captureClock.next = this.capture.at ? TICK_MS * CAPTURE_FAST_TICKS : TICK_MS;
@@ -250,7 +279,7 @@ export class GameScene extends Phaser.Scene {
       this.rs,
       this.look,
     );
-    this.createHud(level.data.name, level.data.hint ?? '');
+    this.createHud(this.daily ? dailyDate(this.daily.day) : level.data.name, level.data.hint ?? '');
     if (this.look === 'future') this.createVisor();
     this.createInput();
     this.centerCamera(true);
@@ -265,7 +294,7 @@ export class GameScene extends Phaser.Scene {
     const onResize = (): void => {
       // The name screen's keyboard resizes the page; never restart under it or the result.
       if (this.complete) return;
-      this.scene.restart({ level: this.levelIndex } satisfies GameSceneData);
+      this.scene.restart(this.sameLevel());
     };
     const onNameDone = (): void => this.showCard();
     this.game.events.on(NAME_DONE, onNameDone);
@@ -347,7 +376,9 @@ export class GameScene extends Phaser.Scene {
     this.text(
       this.viewW / 2,
       top + 16,
-      t('hud.level', { n: this.levelIndex + 1, name }),
+      this.daily
+        ? t('daily.hud', { date: name })
+        : t('hud.level', { n: this.levelIndex + 1, name }),
       12,
       COLORS.textDim,
     ).setOrigin(0.5, 0);
@@ -366,7 +397,10 @@ export class GameScene extends Phaser.Scene {
     this.introTexts = [
       card(
         top + 70,
-        t('intro.level', { n: this.levelIndex + 1 }).toUpperCase(),
+        (this.daily
+          ? t('daily.kicker')
+          : t('intro.level', { n: this.levelIndex + 1 })
+        ).toUpperCase(),
         12,
         COLORS.textDim,
       ),
@@ -1168,12 +1202,13 @@ export class GameScene extends Phaser.Scene {
   private openPause(): void {
     const buttons: DialogButton[] = [
       { label: t('pause.resume'), action: () => this.resume() },
-      { label: t('pause.restart'), action: () => this.startLevel(this.levelIndex) },
+      { label: t('pause.restart'), action: () => this.scene.restart(this.sameLevel()) },
       { label: t('pause.settings'), action: () => this.openSettings() },
-      { label: t('pause.map'), action: () => this.scene.start('Map') },
+      this.daily
+        ? { label: t('pause.menu'), action: () => this.scene.start('Menu', { skipIntro: true }) }
+        : { label: t('pause.map'), action: () => this.scene.start('Map') },
     ];
-    const name = this.sim.level.data.name;
-    this.openDialog('pause', t('pause.titleLevel', { n: this.levelIndex + 1, name }), [], buttons);
+    this.openDialog('pause', this.fullTitle(), [], buttons);
   }
 
   /** Sound, vibration and accessibility settings (spec 8–10), saved on the device. */
@@ -1230,7 +1265,15 @@ export class GameScene extends Phaser.Scene {
       pings: this.sim.pingsUsed,
       par: data.par,
     });
-    if (!this.capture) {
+    if (!this.capture && this.daily) {
+      void recordDaily(this.daily.day, {
+        levelId: data.id,
+        stars: this.stars,
+        pings: this.sim.pingsUsed,
+        timeMs: this.sim.elapsedMs,
+        fireflies: this.sim.firefliesCollected,
+      });
+    } else if (!this.capture) {
       completeLevel(this.levelIndex, LEVELS.length);
       void recordLevel({
         levelId: data.id,
@@ -1284,8 +1327,12 @@ export class GameScene extends Phaser.Scene {
     const ctx = canvas.getContext('2d');
     if (ctx) {
       drawResultCard(ctx, {
-        kicker: t('intro.level', { n: this.levelIndex + 1 }),
-        title: data.name,
+        kicker: this.daily
+          ? t('daily.cardKicker', {
+              n: applyDailyCompletion(meta.progress.daily, this.daily.day).current,
+            })
+          : t('intro.level', { n: this.levelIndex + 1 }),
+        title: this.daily ? dailyDate(this.daily.day) : data.name,
         stars: this.stars,
         pings: this.sim.pingsUsed,
         par: data.par,
@@ -1300,14 +1347,16 @@ export class GameScene extends Phaser.Scene {
       });
     }
     const next = this.levelIndex + 1;
-    const hasNext = next < LEVELS.length;
+    const hasNext = !this.daily && next < LEVELS.length;
     const w = Math.min(150, (this.viewW - 52) / 2);
     const gx = this.viewW / 2;
     const share = (): void => {
       void shareImage(
         canvas,
         `echo-${data.id}.png`,
-        t('result.shareText', { level: data.name, stars: starText(this.stars) }),
+        this.daily
+          ? t('daily.shareText', { date: dailyDate(this.daily.day), stars: starText(this.stars) })
+          : t('result.shareText', { level: data.name, stars: starText(this.stars) }),
       );
     };
     this.complete.showCard(
@@ -1323,22 +1372,32 @@ export class GameScene extends Phaser.Scene {
               style: 'primary',
               action: () => this.startLevel(next),
             }
-          : {
-              x: gx - w / 2 - 6,
-              y: 26,
-              w,
-              h: 52,
-              label: t('result.map'),
-              style: 'primary',
-              action: () => this.scene.start('Map'),
-            },
+          : this.daily
+            ? {
+                x: gx - w / 2 - 6,
+                y: 26,
+                w,
+                h: 52,
+                label: t('result.menu'),
+                style: 'primary',
+                action: () => this.scene.start('Menu', { skipIntro: true }),
+              }
+            : {
+                x: gx - w / 2 - 6,
+                y: 26,
+                w,
+                h: 52,
+                label: t('result.map'),
+                style: 'primary',
+                action: () => this.scene.start('Map'),
+              },
         {
           x: gx + w / 2 + 6,
           y: 26,
           w,
           h: 52,
           label: t('result.retry'),
-          action: () => this.startLevel(this.levelIndex),
+          action: () => this.scene.restart(this.sameLevel()),
         },
         hasNext
           ? {
@@ -1354,9 +1413,12 @@ export class GameScene extends Phaser.Scene {
               y: 90,
               w,
               h: 52,
-              label: t('menu.play'),
+              label: this.daily ? t('result.map') : t('menu.play'),
               style: 'ghost',
-              action: () => this.scene.start('Menu', { skipIntro: true }),
+              action: () =>
+                this.daily
+                  ? this.scene.start('Map')
+                  : this.scene.start('Menu', { skipIntro: true }),
             },
         { x: gx + w / 2 + 6, y: 90, w, h: 52, label: t('result.share'), action: share },
       ],
@@ -1382,7 +1444,10 @@ export class GameScene extends Phaser.Scene {
     if (this.dialogKind === 'pause') this.resume();
     else if (this.dialogKind === 'settings') this.openPause();
     else if (this.dialogKind === 'complete') {
-      if (this.complete?.cardShown) this.scene.start('Map');
+      if (this.complete?.cardShown) {
+        if (this.daily) this.scene.start('Menu', { skipIntro: true });
+        else this.scene.start('Map');
+      }
     } else if (this.dialogKind === null) this.openPause();
     // 'naming': the name screen on top handles Back itself.
   }
