@@ -19,6 +19,10 @@ export interface Settings {
   subtitles: boolean;
   /** Text size: 1, 1.15 or 1.3 (spec 9). */
   textScale: number;
+  /** Left-handed mode: the sonar and stone buttons move to the bottom left (spec 10). */
+  leftHanded: boolean;
+  /** Battery saver: cap the frame rate at 60 fps instead of the screen's 120 Hz (spec 10). */
+  fps60: boolean;
 }
 
 export const TEXT_SCALES: readonly number[] = [1, 1.15, 1.3];
@@ -33,6 +37,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   cues: true,
   subtitles: false,
   textScale: 1,
+  leftHanded: false,
+  fps60: false,
 };
 
 /** The live settings. Read anywhere; change them with `updateSettings`. */
@@ -43,7 +49,16 @@ export function sanitizeSettings(raw: unknown): Settings {
   const out: Settings = { ...DEFAULT_SETTINGS };
   if (raw && typeof raw === 'object') {
     const r = raw as Record<string, unknown>;
-    for (const key of ['sound', 'music', 'haptics', 'reduceMotion', 'cues', 'subtitles'] as const) {
+    for (const key of [
+      'sound',
+      'music',
+      'haptics',
+      'reduceMotion',
+      'cues',
+      'subtitles',
+      'leftHanded',
+      'fps60',
+    ] as const) {
       const v = r[key];
       if (typeof v === 'boolean') out[key] = v;
     }

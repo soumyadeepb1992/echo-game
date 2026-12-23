@@ -247,7 +247,7 @@ export class DiagnosticsScene extends Phaser.Scene {
   private onBack(): void {
     if (this.dialogKind === 'pause') this.resumePlay();
     else if (this.dialogKind === 'exit') this.closeDialog();
-    else this.scene.start('Game');
+    else this.scene.start('Settings');
   }
 
   private showPauseDialog(): void {

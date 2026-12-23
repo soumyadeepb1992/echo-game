@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
 import { LEVELS } from '../../levels';
 import { audio } from '../../services/audio';
-import {
-  exitApp,
-  haptics,
-  isNative,
-  keepScreenAwake,
-  listenToLifecycle,
-  soundMode,
-} from '../../services/platform';
-import { prefs, TEXT_SCALES, updateSettings } from '../../services/prefs';
-import { campaign, completeLevel, levelsOpen, playLevel } from '../../services/campaign';
+import { haptics, keepScreenAwake, listenToLifecycle, soundMode } from '../../services/platform';
+import { prefs } from '../../services/prefs';
+import { campaign, completeLevel, playLevel } from '../../services/campaign';
+import { meta, recordLevel } from '../../services/meta';
+import { starsFor } from '../../services/progress/stars';
+import { shareImage } from '../../services/share';
+import { NAME_DONE, type NameSceneData } from '../../ui/scenes/NameScene';
+import { CARD_H, CARD_W, drawResultCard, type CardSegment } from '../../ui/resultCard';
+import { applyRow, settingRows } from '../../ui/settingsRows';
+import { starText, t, type StringKey } from '../../ui/strings';
+import type { StarCount } from '../../services/progress/ProgressStore';
 import { BotDriver } from '../../sim/bot';
 import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
 import { Simulation, type SimEvent, type TickInput } from '../../sim/simulation';
@@ -32,6 +33,7 @@ import { StoneButton } from '../input/StoneButton';
 import { createTextures, TEX } from '../render/textures';
 import { WorldRenderer, type DrawState } from '../render/WorldRenderer';
 import { Dialog, type DialogButton } from '../ui/Dialog';
+import { COMPLETE_TIMING, LevelComplete } from '../ui/LevelComplete';
 import { SoundCues, type CueKind } from '../ui/SoundCues';
 import { COLORS, FONT } from '../ui/theme';
 import { readSafeArea, type SafeArea } from '../viewport';
@@ -59,7 +61,8 @@ export interface GameSceneData {
   readonly level?: number;
 }
 
-type DialogKind = 'pause' | 'result' | 'levels' | 'settings';
+/** What covers the level: a menu, the level-complete sequence, or the name screen over it. */
+type DialogKind = 'pause' | 'settings' | 'complete' | 'naming';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -67,11 +70,11 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const zoneOf = (id: string): number => Number(/^z(\d+)-/.exec(id)?.[1] ?? 1);
 
 /** Words for creature sounds in subtitles. */
-const CREATURE_NAME: Readonly<Record<string, string>> = {
-  listener: 'Listener',
-  sleeper: 'Sleeper',
-  stalker: 'Stalker',
-  mimic: 'something',
+const CREATURE_NAME: Readonly<Record<string, StringKey>> = {
+  listener: 'sub.listener',
+  sleeper: 'sub.sleeper',
+  stalker: 'sub.stalker',
+  mimic: 'sub.mimic',
 };
 
 /**
@@ -101,6 +104,12 @@ export class GameScene extends Phaser.Scene {
   private hintText!: Phaser.GameObjects.Text;
   private soundNote!: Phaser.GameObjects.Text;
   private titleText!: Phaser.GameObjects.Text;
+  /** The level intro card under the title (spec 10 item 5). */
+  private introTexts: Phaser.GameObjects.Text[] = [];
+  private complete: LevelComplete | null = null;
+  private stars: StarCount = 1;
+  /** Every wall piece the player revealed, for the result card's picture of the cave. */
+  private revealed = new Map<number, CardSegment>();
   private cues!: SoundCues;
   /** HUD texts and their base font sizes, for the text size setting. */
   private sizedTexts: [Phaser.GameObjects.Text, number][] = [];
@@ -207,6 +216,8 @@ export class GameScene extends Phaser.Scene {
     this.joystick = new Joystick();
     this.sizedTexts = [];
     this.nextHumCueAt = 0;
+    this.complete = null;
+    this.revealed = new Map();
     audio.setZone(zoneOf(level.data.id));
 
     // Two cameras: the world camera follows the player; the HUD camera stays still.
@@ -231,7 +242,7 @@ export class GameScene extends Phaser.Scene {
       this.sim.walls,
       this.rs,
     );
-    this.createHud(`${this.levelIndex + 1} · ${level.data.name}`, level.data.hint ?? '');
+    this.createHud(level.data.name, level.data.hint ?? '');
     this.createInput();
     this.centerCamera(true);
 
@@ -243,8 +254,12 @@ export class GameScene extends Phaser.Scene {
       onBack: () => this.onBack(),
     });
     const onResize = (): void => {
-      this.scene.restart();
+      // The name screen's keyboard resizes the page; never restart under it or the result.
+      if (this.complete) return;
+      this.scene.restart({ level: this.levelIndex } satisfies GameSceneData);
     };
+    const onNameDone = (): void => this.showCard();
+    this.game.events.on(NAME_DONE, onNameDone);
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unlisten();
@@ -255,6 +270,9 @@ export class GameScene extends Phaser.Scene {
       audio.setFireflyHum(0, 0);
       audio.setExitHum(0, 0);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
+      this.game.events.off(NAME_DONE, onNameDone);
+      this.complete?.destroy();
+      this.complete = null;
     });
   }
 
@@ -320,18 +338,33 @@ export class GameScene extends Phaser.Scene {
     this.updatePingText();
     this.invText.setY(this.pingText.y + this.pingText.height + 4);
 
-    this.titleText = this.text(this.viewW / 2, top + 64, name, 22, COLORS.textBright)
-      .setOrigin(0.5)
-      .setAlpha(0);
+    // The level intro card (spec 10 item 5): level, name, par, fireflies, best stars.
+    const data = this.sim.level.data;
+    const flies = this.sim.level.items.filter((i) => i.kind === 'firefly').length;
+    const best = meta.progress.levels[data.id];
+    const card = (y: number, s: string, size: number, color: string): Phaser.GameObjects.Text =>
+      this.text(this.viewW / 2, y, s, size, color)
+        .setOrigin(0.5)
+        .setAlpha(0);
+    this.introTexts = [
+      card(
+        top + 70,
+        t('intro.level', { n: this.levelIndex + 1 }).toUpperCase(),
+        12,
+        COLORS.textDim,
+      ),
+    ];
+    this.titleText = card(top + 96, name, 24, COLORS.textBright);
+    this.introTexts.push(
+      card(top + 126, t('intro.details', { par: data.par, flies }), 13, COLORS.textMid),
+    );
+    if (best)
+      this.introTexts.push(
+        card(top + 148, t('intro.best', { stars: starText(best.stars) }), 13, '#ffd27a'),
+      );
 
     // Spec 1.1: a 2-second "play with headphones" note inside the level, not a screen.
-    const note = (this.soundNote = this.text(
-      this.viewW / 2,
-      top + 92,
-      'Best with headphones',
-      13,
-      COLORS.textDim,
-    ).setOrigin(0.5));
+    const note = (this.soundNote = card(top + 174, t('hud.headphones'), 13, COLORS.textDim));
     note.setAlpha(0);
 
     this.hintText = this.text(this.viewW / 2, this.viewH - bottom - 160, hint, 13, COLORS.textDim)
@@ -349,16 +382,24 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.pauseButton = { x: this.viewW - right - 34, y: top + 30, r: 26 };
-    this.pulse = new PulseButton(this.viewW - right - 70, this.viewH - bottom - 78);
-    this.stoneButton = new StoneButton(this.viewW - right - 158, this.viewH - bottom - 62);
+    this.placeButtons();
+  }
+
+  /** The sonar and stone buttons: bottom right, or bottom left in left-handed mode. */
+  private placeButtons(): void {
+    const { bottom, left, right } = this.safe;
+    const pulseX = prefs.leftHanded ? left + 70 : this.viewW - right - 70;
+    const stoneX = prefs.leftHanded ? left + 158 : this.viewW - right - 158;
+    this.pulse = new PulseButton(pulseX, this.viewH - bottom - 78);
+    this.stoneButton = new StoneButton(stoneX, this.viewH - bottom - 62);
   }
 
   private updatePingText(): void {
-    this.pingText.setText(`PINGS ${this.sim.pingsUsed} · PAR ${this.sim.level.data.par}`);
+    this.pingText.setText(t('hud.pings', { n: this.sim.pingsUsed, par: this.sim.level.data.par }));
     const parts: string[] = [];
     const flies = this.sim.level.items.filter((i) => i.kind === 'firefly').length;
-    if (flies > 0) parts.push(`FIREFLIES ${this.sim.firefliesCollected}/${flies}`);
-    if (this.sim.keysCarried > 0) parts.push(`KEY ×${this.sim.keysCarried}`);
+    if (flies > 0) parts.push(t('hud.fireflies', { n: this.sim.firefliesCollected, total: flies }));
+    if (this.sim.keysCarried > 0) parts.push(t('hud.keys', { n: this.sim.keysCarried }));
     this.invText.setText(parts.join(' · '));
   }
 
@@ -380,8 +421,7 @@ export class GameScene extends Phaser.Scene {
     const mode = await soundMode();
     const muted = mode === 'silent';
     audio.setMuted(muted);
-    if (atStart && muted && this.soundNote.active)
-      this.soundNote.setText('Phone on Mute: no sound');
+    if (atStart && muted && this.soundNote.active) this.soundNote.setText(t('hud.muted'));
   }
 
   // Input ----------------------------------------------------------------------------------------
@@ -436,6 +476,10 @@ export class GameScene extends Phaser.Scene {
       this.dialog.press(x, y);
       return;
     }
+    if (this.complete) {
+      this.complete.press(x, y);
+      return;
+    }
     if (Math.hypot(x - this.pauseButton.x, y - this.pauseButton.y) <= this.pauseButton.r + 8) {
       this.pausePointer = p.id;
       return;
@@ -465,6 +509,10 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = this.css(p);
     if (this.dialog) {
       this.dialog.release(x, y);
+      return;
+    }
+    if (this.complete) {
+      this.complete.release(x, y);
       return;
     }
     if (this.pausePointer === p.id) {
@@ -547,7 +595,8 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < ticks; i++) {
           this.stepSim(input);
           if (this.captureMomentAt === null && momentReached(this.capture?.at ?? null, this.sim)) {
-            captureClock.next = TICK_MS; // from the moment on: exactly 60 fps
+            // From the moment on: exactly 60 fps (or `ms` per frame).
+            captureClock.next = TICK_MS * (this.capture?.holdTicks ?? 1);
             break;
           }
         }
@@ -583,6 +632,7 @@ export class GameScene extends Phaser.Scene {
     this.world.calm = prefs.reduceMotion;
     this.world.draw(time, state);
     this.drawHud(time);
+    this.complete?.update(time);
     this.updateCues(time);
     if (!this.capture) this.checkGlowCost(delta);
   }
@@ -634,8 +684,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.captureFrame++;
     const fast = this.captureMomentAt === null;
-    captureClock.next = fast ? TICK_MS * CAPTURE_FAST_TICKS : TICK_MS;
-    return fast ? CAPTURE_FAST_TICKS : c.freeze ? 0 : 1;
+    captureClock.next = fast ? TICK_MS * CAPTURE_FAST_TICKS : TICK_MS * c.holdTicks;
+    return fast ? CAPTURE_FAST_TICKS : c.freeze ? 0 : c.holdTicks;
   }
 
   private onSimEvent(e: SimEvent): void {
@@ -643,6 +693,7 @@ export class GameScene extends Phaser.Scene {
     this.world.handle(e, this.now, this.sim.player, first);
     switch (e.type) {
       case 'ping':
+        this.remember(e.pieces);
         this.hasPinged = true;
         this.onPing(e, first);
         this.updatePingText();
@@ -656,12 +707,12 @@ export class GameScene extends Phaser.Scene {
           audio.playerStep(pace === 'run' ? 'run' : pace === 'walk' ? 'walk' : 'sneak', e.water);
         } else {
           audio.creatureStep(e.x, e.y, e.alerted, e.kind, e.water);
-          const who = CREATURE_NAME[e.kind ?? 'listener'] ?? 'creature';
+          const who = t(CREATURE_NAME[e.kind ?? 'listener'] ?? 'sub.listener');
           this.cue(
             'creature',
             e.x,
             e.y,
-            e.alerted ? `${who} running` : `${who} steps`,
+            t(e.alerted ? 'sub.running' : 'sub.steps', { who }),
             `steps-${who}`,
           );
         }
@@ -671,11 +722,11 @@ export class GameScene extends Phaser.Scene {
           const c = this.sim.creatures[e.creatureId];
           audio.sleeperWake(c?.x ?? e.x, c?.y ?? e.y);
           haptics.medium();
-          this.cue('creature', c?.x ?? e.x, c?.y ?? e.y, 'Sleeper wakes, snarling');
+          this.cue('creature', c?.x ?? e.x, c?.y ?? e.y, t('sub.wakes'));
         } else {
           audio.creatureAlert(e.x, e.y);
           const c = this.sim.creatures[e.creatureId];
-          this.cue('creature', c?.x ?? e.x, c?.y ?? e.y, 'growl, coming to look');
+          this.cue('creature', c?.x ?? e.x, c?.y ?? e.y, t('sub.growl'));
         }
         break;
       case 'creature-revealed':
@@ -684,16 +735,16 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'creature-breath':
         audio.sleeperBreath(e.x, e.y);
-        this.cue('creature', e.x, e.y, 'slow breathing', `breath-${e.creatureId}`);
+        this.cue('creature', e.x, e.y, t('sub.breath'), `breath-${e.creatureId}`);
         break;
       case 'fake-ping':
         audio.fakePing(e.x, e.y);
-        this.cue('world', e.x, e.y, 'a ping, not yours');
+        this.cue('world', e.x, e.y, t('sub.fakePing'));
         break;
       case 'mimic-call':
         // Deliberately the same cue as the real exit: the Mimic's trick works on screen too.
         audio.exitCall(e.x, e.y);
-        this.cue('exit', e.x, e.y, 'exit bell', `bell-${e.creatureId}`);
+        this.cue('exit', e.x, e.y, t('sub.bell'), `bell-${e.creatureId}`);
         break;
       case 'stone-thrown':
         audio.stoneThrow();
@@ -701,19 +752,20 @@ export class GameScene extends Phaser.Scene {
         this.updatePingText();
         break;
       case 'stone-landed':
+        this.remember(e.pieces);
         audio.stoneLand(e.x, e.y);
-        this.cue('stone', e.x, e.y, 'stone clacks');
+        this.cue('stone', e.x, e.y, t('sub.stone'));
         break;
       case 'pickup':
         audio.pickup(e.kind);
-        if (e.kind === 'firefly') this.cue('firefly', e.x, e.y, 'firefly caught');
+        if (e.kind === 'firefly') this.cue('firefly', e.x, e.y, t('sub.fireflyCaught'));
         haptics.light();
         this.updatePingText();
         break;
       case 'lever':
         audio.lever(e.x, e.y);
         haptics.heavy();
-        this.cue('world', e.x, e.y, 'lever clanks');
+        this.cue('world', e.x, e.y, t('sub.lever'));
         break;
       case 'unlocked':
         audio.unlockDoor();
@@ -723,7 +775,7 @@ export class GameScene extends Phaser.Scene {
       case 'doors-changed':
         for (const [tx, ty] of e.opened) {
           audio.doorOpen(tx + 0.5, ty + 0.5);
-          this.cue('world', tx + 0.5, ty + 0.5, 'door grinds open', 'door');
+          this.cue('world', tx + 0.5, ty + 0.5, t('sub.door'), 'door');
         }
         break;
       case 'checkpoint':
@@ -734,13 +786,7 @@ export class GameScene extends Phaser.Scene {
         this.onCaught();
         break;
       case 'escaped':
-        haptics.medium();
-        audio.escaped();
-        audio.setTension(0);
-        audio.setFlood(0);
-        if (!this.capture) completeLevel(this.levelIndex, LEVELS.length);
-        this.joystick.end();
-        this.time.delayedCall(450, () => this.showResult());
+        this.onEscaped();
         break;
       default:
         break;
@@ -801,7 +847,7 @@ export class GameScene extends Phaser.Scene {
       if (Math.hypot(exit.x - p.x, exit.y - p.y) < 14) {
         audio.exitCall(exit.x, exit.y);
         this.world.exitCall(now);
-        this.cue('exit', exit.x, exit.y, 'exit bell', 'bell-exit');
+        this.cue('exit', exit.x, exit.y, t('sub.bell'), 'bell-exit');
       }
     }
     const toExit = Math.hypot(exit.x - p.x, exit.y - p.y);
@@ -826,9 +872,9 @@ export class GameScene extends Phaser.Scene {
     audio.setFlood(roar);
     if (playing && now >= this.nextHumCueAt) {
       this.nextHumCueAt = now + 1200;
-      if (fly) this.cue('firefly', fly.x, fly.y, 'firefly humming', 'hum-firefly');
+      if (fly) this.cue('firefly', fly.x, fly.y, t('sub.fireflyHum'), 'hum-firefly');
       if (roar > 0.2 && flood !== null)
-        this.cue('water', p.x, flood, roar > 0.6 ? 'water roaring close' : 'water rising', 'flood');
+        this.cue('water', p.x, flood, t(roar > 0.6 ? 'sub.floodNear' : 'sub.flood'), 'flood');
     }
   }
 
@@ -980,7 +1026,8 @@ export class GameScene extends Phaser.Scene {
           : t < holdUntil
             ? 1
             : clamp01(1 - (t - holdUntil) / outMs);
-    this.titleText.setAlpha(fade(0, 600, 2400, 900));
+    this.titleText.setAlpha(fade(0, 600, 2600, 900));
+    this.introTexts.forEach((tx, i) => tx.setAlpha(fade(150 + i * 120, 500, 2600, 900)));
     this.soundNote.setAlpha(fade(300, 500, 2600, 500));
 
     // Hint: dims after the first ping, fades out once the player has moved and pinged.
@@ -1053,55 +1100,26 @@ export class GameScene extends Phaser.Scene {
 
   private openPause(): void {
     const buttons: DialogButton[] = [
-      { label: 'Resume', action: () => this.resume() },
-      { label: 'Restart level', action: () => this.startLevel(this.levelIndex) },
-      { label: 'Choose level', action: () => this.openLevels() },
-      { label: 'Settings', action: () => this.openSettings() },
-      { label: 'Diagnostics', action: () => this.scene.start('Diagnostics') },
+      { label: t('pause.resume'), action: () => this.resume() },
+      { label: t('pause.restart'), action: () => this.startLevel(this.levelIndex) },
+      { label: t('pause.settings'), action: () => this.openSettings() },
+      { label: t('pause.map'), action: () => this.scene.start('Map') },
     ];
-    if (isNative()) buttons.push({ label: 'Leave Echo', action: () => exitApp() });
-    this.openDialog('pause', 'Paused', [], buttons);
+    this.openDialog('pause', t('pause.title'), [], buttons);
   }
 
-  /** Sound, vibration and accessibility settings (spec 8, 9), saved on the device. */
+  /** Sound, vibration and accessibility settings (spec 8–10), saved on the device. */
   private openSettings(): void {
-    const onOff = (v: boolean): string => (v ? 'On' : 'Off');
-    // Each change rebuilds the menu so the labels show the new state.
-    const set = (change: Parameters<typeof updateSettings>[0]) => () => {
-      updateSettings(change);
-      this.applyTextScale();
-      this.openSettings();
-    };
-    const sizes = ['Normal', 'Large', 'Larger'];
-    const sizeIndex = Math.max(0, TEXT_SCALES.indexOf(prefs.textScale));
-    const nextSize = TEXT_SCALES[(sizeIndex + 1) % TEXT_SCALES.length] ?? 1;
-    const buttons: DialogButton[] = [
-      { label: `Sound effects: ${onOff(prefs.sound)}`, action: set({ sound: !prefs.sound }) },
-      { label: `Music: ${onOff(prefs.music)}`, action: set({ music: !prefs.music }) },
-      { label: `Vibration: ${onOff(prefs.haptics)}`, action: set({ haptics: !prefs.haptics }) },
-      { label: `Sound arrows: ${onOff(prefs.cues)}`, action: set({ cues: !prefs.cues }) },
-      {
-        label: `Subtitles: ${onOff(prefs.subtitles)}`,
-        action: set({ subtitles: !prefs.subtitles }),
+    const buttons: DialogButton[] = settingRows(false).map((row) => ({
+      label: row.label,
+      action: () => {
+        applyRow(row);
+        this.applyTextScale();
+        this.openSettings(); // rebuilt so the labels show the new state
       },
-      {
-        label: `Calmer effects: ${onOff(prefs.reduceMotion)}`,
-        action: set({ reduceMotion: !prefs.reduceMotion }),
-      },
-      { label: `Text size: ${sizes[sizeIndex] ?? 'Normal'}`, action: set({ textScale: nextSize }) },
-      { label: 'Back', action: () => this.openPause() },
-    ];
-    this.openDialog('settings', 'Settings', [], buttons);
-  }
-
-  /** The levels you have unlocked (the full level map comes in milestone 6). */
-  private openLevels(): void {
-    const buttons: DialogButton[] = LEVELS.slice(0, levelsOpen(LEVELS.length)).map((l, i) => ({
-      label: `${i + 1} · ${l.data.name}`,
-      action: () => this.startLevel(i),
     }));
-    buttons.push({ label: 'Back', action: () => this.openPause() });
-    this.openDialog('levels', 'Choose level', [], buttons);
+    buttons.push({ label: t('common.back'), action: () => this.openPause() });
+    this.openDialog('settings', t('settings.title'), [], buttons);
   }
 
   private startLevel(index: number): void {
@@ -1114,23 +1132,168 @@ export class GameScene extends Phaser.Scene {
     keepScreenAwake(true);
   }
 
-  private showResult(): void {
-    const s = Math.round(this.sim.elapsedMs / 1000);
-    const time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    const par = this.sim.level.data.par;
-    const lines = [`Time ${time}   ·   Pings ${this.sim.pingsUsed} (par ${par})`];
-    const flies = this.sim.level.items.filter((i) => i.kind === 'firefly').length;
-    if (flies > 0) lines.push(`Fireflies ${this.sim.firefliesCollected} of ${flies}`);
-    if (this.sim.caughtCount > 0) lines.push(`Caught ${this.sim.caughtCount}×`);
-    const next = this.levelIndex + 1;
-    const buttons: DialogButton[] = [];
-    if (next < LEVELS.length) {
-      buttons.push({ label: 'Next level', action: () => this.startLevel(next) });
-    } else {
-      lines.push('', 'You escaped the Caves.', 'More of the deep is on its way.');
+  /** Keeps every revealed wall piece for the result card. */
+  private remember(
+    pieces: readonly { key: number; ax: number; ay: number; bx: number; by: number }[],
+  ): void {
+    for (const p of pieces) {
+      if (p.key >= 2 ** 40) continue; // a Mimic's fake walls
+      this.revealed.set(p.key, { ax: p.ax, ay: p.ay, bx: p.bx, by: p.by });
     }
-    buttons.push({ label: 'Play again', action: () => this.startLevel(this.levelIndex) });
-    this.openDialog('result', next < LEVELS.length ? 'Escaped' : 'Zone 1 complete', lines, buttons);
+  }
+
+  private get totalFireflies(): number {
+    return this.sim.level.items.filter((i) => i.kind === 'firefly').length;
+  }
+
+  /** You escaped: stars, saved progress, then the level-complete sequence (spec 10 item 7). */
+  private onEscaped(): void {
+    haptics.medium();
+    audio.escaped();
+    audio.setTension(0);
+    audio.setFlood(0);
+    this.joystick.end();
+    if (this.pulse.pointerId !== null) this.pulse.release(this.now);
+    this.stoneButton.cancel();
+    const data = this.sim.level.data;
+    this.stars = starsFor({
+      fireflies: this.sim.firefliesCollected,
+      totalFireflies: this.totalFireflies,
+      pings: this.sim.pingsUsed,
+      par: data.par,
+    });
+    if (!this.capture) {
+      completeLevel(this.levelIndex, LEVELS.length);
+      void recordLevel({
+        levelId: data.id,
+        stars: this.stars,
+        pings: this.sim.pingsUsed,
+        timeMs: this.sim.elapsedMs,
+        fireflies: this.sim.firefliesCollected,
+      });
+    }
+    const cam = this.cameras.main;
+    const k = cam.zoom / this.rs;
+    this.dialogKind = 'complete';
+    this.complete = new LevelComplete(
+      this,
+      this.hudLayer,
+      {
+        viewW: this.viewW,
+        viewH: this.viewH,
+        safe: this.safe,
+        renderScale: this.rs,
+        textScale: prefs.textScale,
+        origin: {
+          x: (this.renderPlayer.x * this.tile - cam.scrollX) * k,
+          y: (this.renderPlayer.y * this.tile - cam.scrollY) * k,
+        },
+        stars: this.stars,
+        calm: prefs.reduceMotion,
+      },
+      this.now,
+    );
+    this.time.delayedCall(COMPLETE_TIMING.cardMs, () => {
+      // First escape ever: choose a name before the card, which shows it (spec 10, 11).
+      if (!meta.user && !this.capture) {
+        this.dialogKind = 'naming';
+        this.scene.launch('Name', { from: 'Game' } satisfies NameSceneData);
+        this.scene.bringToTop('Name');
+      } else {
+        this.showCard();
+      }
+    });
+  }
+
+  /** The result card and its buttons: Next / Retry / Map / Share. */
+  private showCard(): void {
+    if (!this.complete || this.complete.cardShown) return;
+    this.dialogKind = 'complete';
+    const data = this.sim.level.data;
+    const canvas = document.createElement('canvas');
+    canvas.width = CARD_W;
+    canvas.height = CARD_H;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      drawResultCard(ctx, {
+        kicker: t('intro.level', { n: this.levelIndex + 1 }),
+        title: data.name,
+        stars: this.stars,
+        pings: this.sim.pingsUsed,
+        par: data.par,
+        timeMs: this.sim.elapsedMs,
+        fireflies: this.sim.firefliesCollected,
+        totalFireflies: this.totalFireflies,
+        caught: this.sim.caughtCount,
+        username: meta.user?.username ?? '',
+        walls: [...this.revealed.values()],
+        start: this.sim.level.start,
+        exit: this.sim.level.exit,
+      });
+    }
+    const next = this.levelIndex + 1;
+    const hasNext = next < LEVELS.length;
+    const w = Math.min(150, (this.viewW - 52) / 2);
+    const gx = this.viewW / 2;
+    const share = (): void => {
+      void shareImage(
+        canvas,
+        `echo-${data.id}.png`,
+        t('result.shareText', { level: data.name, stars: starText(this.stars) }),
+      );
+    };
+    this.complete.showCard(
+      canvas,
+      [
+        hasNext
+          ? {
+              x: gx - w / 2 - 6,
+              y: 26,
+              w,
+              h: 52,
+              label: t('result.next'),
+              style: 'primary',
+              action: () => this.startLevel(next),
+            }
+          : {
+              x: gx - w / 2 - 6,
+              y: 26,
+              w,
+              h: 52,
+              label: t('result.map'),
+              style: 'primary',
+              action: () => this.scene.start('Map'),
+            },
+        {
+          x: gx + w / 2 + 6,
+          y: 26,
+          w,
+          h: 52,
+          label: t('result.retry'),
+          action: () => this.startLevel(this.levelIndex),
+        },
+        hasNext
+          ? {
+              x: gx - w / 2 - 6,
+              y: 90,
+              w,
+              h: 52,
+              label: t('result.map'),
+              action: () => this.scene.start('Map'),
+            }
+          : {
+              x: gx - w / 2 - 6,
+              y: 90,
+              w,
+              h: 52,
+              label: t('menu.play'),
+              style: 'ghost',
+              action: () => this.scene.start('Menu', { skipIntro: true }),
+            },
+        { x: gx + w / 2 + 6, y: 90, w, h: 52, label: t('result.share'), action: share },
+      ],
+      this.now,
+    );
   }
 
   private onAppPause(): void {
@@ -1144,12 +1307,15 @@ export class GameScene extends Phaser.Scene {
     audio.resume();
     void this.checkSoundMode(false);
     // Resume into the pause menu, never straight back into danger (spec 2.4).
-    if (!this.dialog) this.openPause();
+    if (!this.dialog && !this.complete) this.openPause();
   }
 
   private onBack(): void {
     if (this.dialogKind === 'pause') this.resume();
-    else if (this.dialogKind === 'levels' || this.dialogKind === 'settings') this.openPause();
-    else if (this.dialogKind === null) this.openPause();
+    else if (this.dialogKind === 'settings') this.openPause();
+    else if (this.dialogKind === 'complete') {
+      if (this.complete?.cardShown) this.scene.start('Map');
+    } else if (this.dialogKind === null) this.openPause();
+    // 'naming': the name screen on top handles Back itself.
   }
 }

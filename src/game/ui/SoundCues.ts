@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { SafeArea } from '../viewport';
+import { t, type StringKey } from '../../ui/strings';
 import { COLORS, FONT } from './theme';
 
 /**
@@ -58,7 +59,10 @@ export interface CueOptions {
 }
 
 /** "left", "right", "above", "below" or "close", from the listener to a sound (tiles). */
-export function directionWord(dx: number, dy: number): string {
+export function directionKey(
+  dx: number,
+  dy: number,
+): 'left' | 'right' | 'above' | 'below' | 'close' {
   if (Math.hypot(dx, dy) < 1.5) return 'close';
   if (Math.abs(dx) >= Math.abs(dy) * 0.6) return dx < 0 ? 'left' : 'right';
   return dy < 0 ? 'above' : 'below';
@@ -136,7 +140,7 @@ export class SoundCues {
     if (arc) arc.born = now;
     else this.arcs.push({ kind, x, y, born: now });
     if (!words) return;
-    const text = `[${words}, ${directionWord(dx, dy)}]`;
+    const text = `[${words}, ${t(`dir.${directionKey(dx, dy)}` as StringKey)}]`;
     const sub = this.subs.find((s) => s.key === key);
     if (sub) {
       sub.text = text;

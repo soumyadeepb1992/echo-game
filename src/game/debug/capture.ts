@@ -44,6 +44,8 @@ export interface CaptureConfig {
   readonly hold: number;
   readonly freeze: boolean;
   readonly pause: boolean;
+  /** Ticks per frame after the moment (`ms=50` → 3): fewer slow frames for long sequences. */
+  readonly holdTicks: number;
   readonly settings: boolean;
   readonly subs: boolean;
 }
@@ -83,8 +85,33 @@ export function readCaptureConfig(): CaptureConfig | null {
     hold: Number(q.get('hold') ?? 0),
     freeze: q.has('freeze'),
     pause: q.has('pause'),
+    holdTicks: Math.max(1, Math.min(6, Math.round(Number(q.get('ms') ?? 1000 / 60) / (1000 / 60)))),
     settings: q.has('settings'),
     subs: q.has('subs'),
+  };
+}
+
+/**
+ * Capture of a menu screen: `?screen=menu&hold=50&ms=50` (plus flags such as `tapped`). `ms` is the
+ * virtual frame length: longer frames reach a moment in fewer (slow, software-rendered) frames.
+ */
+export interface ScreenCapture {
+  readonly screen: string;
+  readonly hold: number;
+  readonly frameMs: number;
+  readonly flags: ReadonlySet<string>;
+}
+
+export function readScreenCapture(): ScreenCapture | null {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  const screen = q.get('screen');
+  if (!screen || q.has('bot')) return null;
+  return {
+    screen,
+    hold: Number(q.get('hold') ?? 60),
+    frameMs: Math.min(100, Math.max(1, Number(q.get('ms') ?? 1000 / 60))),
+    flags: new Set(q.keys()),
   };
 }
 

@@ -1059,6 +1059,18 @@ export class AudioEngine {
     );
   }
 
+  /** A star lands on the level-complete screen: rising bell notes, brighter for each star. */
+  star(index: number): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const f = [784, 988, 1175][index] ?? 1175;
+    const dest = this.out(0, 1, 0.45);
+    this.tone(dest, 'sine', f, f, t, 0.6, 0.26, 0.005);
+    this.tone(dest, 'triangle', f * 2, f * 2, t, 0.35, 0.08, 0.005);
+    this.burst(dest, 'highpass', 4000, 0.7, t, 0.12, 0.05, 9000);
+  }
+
   /** You slip into a hiding alcove: a soft hush. */
   hide(): void {
     const ctx = this.ready();

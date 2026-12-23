@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS } from '../../src/levels';
 import { ZONE_MUSIC } from '../../src/services/audio';
-import { directionWord, edgePoint } from '../../src/game/ui/SoundCues';
+import { directionKey, edgePoint } from '../../src/game/ui/SoundCues';
 
 describe('sound cues (spec 9)', () => {
   const rect = { left: 0, top: 0, right: 100, bottom: 200 };
@@ -21,11 +21,11 @@ describe('sound cues (spec 9)', () => {
   });
 
   it('name the direction of a sound', () => {
-    expect(directionWord(-5, 0)).toBe('left');
-    expect(directionWord(4, 1)).toBe('right');
-    expect(directionWord(0.5, -6)).toBe('above');
-    expect(directionWord(0, 6)).toBe('below');
-    expect(directionWord(0.5, 0.5)).toBe('close');
+    expect(directionKey(-5, 0)).toBe('left');
+    expect(directionKey(4, 1)).toBe('right');
+    expect(directionKey(0.5, -6)).toBe('above');
+    expect(directionKey(0, 6)).toBe('below');
+    expect(directionKey(0.5, 0.5)).toBe('close');
   });
 });
 

@@ -1,6 +1,6 @@
 // Takes tall-phone screenshots of the game in capture mode (spec 13.4; milestone 3 review).
 // Uses a browser that is already installed: Chrome on CI, Edge or Chrome on Windows.
-// Usage: npm run build && node scripts/capture.mjs [outDir]
+// Usage: npm run build && node scripts/capture.mjs [outDir]   (CAPTURE_ONLY=regex for some shots)
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
@@ -27,6 +27,13 @@ const SHOTS = [
   { name: '11-two-hunters', query: 'level=5&bot&seed=shot&at=throw:2&hold=40' },
   { name: '12-subtitles', query: 'level=5&bot&seed=shot&at=throw:2&hold=70&subs' },
   { name: '13-settings', query: 'level=1&bot&seed=shot&at=ping:1&hold=30&settings' },
+  { name: '14-start-screen', query: 'screen=menu&hold=52&ms=50' },
+  { name: '15-start-menu', query: 'screen=menu&tapped&hold=36&ms=50' },
+  { name: '16-level-map', query: 'screen=map&hold=20' },
+  { name: '17-stars-land', query: 'level=1&bot&seed=shot&at=status:escaped&hold=40&ms=50' },
+  { name: '18-result-card', query: 'level=1&bot&seed=shot&at=status:escaped&hold=60&ms=50' },
+  { name: '19-choose-name', query: 'screen=name&hold=20' },
+  { name: '20-profile', query: 'screen=profile&hold=20' },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });
@@ -41,7 +48,9 @@ const browser = await chromium.launch({
 
 const errors = [];
 try {
-  for (const shot of SHOTS) {
+  // CAPTURE_ONLY=<regex> takes only the matching shots (for a quick local look).
+  const only = process.env.CAPTURE_ONLY ? new RegExp(process.env.CAPTURE_ONLY) : null;
+  for (const shot of SHOTS.filter((s) => !only || only.test(s.name))) {
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: DPR,

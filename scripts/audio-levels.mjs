@@ -122,6 +122,8 @@ const rows = await page.evaluate(async () => {
     await measure('exit call, 4 tiles', -40, 1.6, false, (e) => e.exitCall(4, 0)),
     await measure('flood', -30, 2, false, (e) => e.setFlood(1), true, 1),
     await measure('firefly hum', -49, 2, false, (e) => e.setFireflyHum(1, 0), true, 1),
+    await measure('star 1', -35, 1, false, (e) => e.star(0)),
+    await measure('star 3', -35, 1, false, (e) => e.star(2)),
     await measure('exit hum', -45, 2, false, (e) => e.setExitHum(1, 0), true, 1),
     await measure('music, calm', -44, 14, false, (e) => e.previewMusic(14, 0), true, 3),
     await measure('music, hunted', -43, 8, false, (e) => e.previewMusic(8, 1), true, 2),
