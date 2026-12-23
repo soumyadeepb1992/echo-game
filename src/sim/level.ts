@@ -41,7 +41,8 @@ export type BotPace = 'sneak' | 'walk' | 'run';
 
 /** One instruction of a scripted bot route (spec 6): every level ships with one. */
 export type BotStep =
-  | { readonly do: 'goto'; readonly to: TileXY; readonly pace?: BotPace }
+  /** `find`: walk there along the shortest dry path (the bot avoids water); else a straight line. */
+  | { readonly do: 'goto'; readonly to: TileXY; readonly pace?: BotPace; readonly find?: boolean }
   | { readonly do: 'ping'; readonly charge?: number }
   | { readonly do: 'throw'; readonly to: TileXY }
   | { readonly do: 'wait'; readonly ticks: number };
@@ -60,6 +61,10 @@ export interface LevelData {
   readonly hint?: string;
   /** Echo stones the player starts with (spec 5). */
   readonly startStones?: number;
+  /** Sound carries this many times further (noises and pings); default 1. */
+  readonly echo?: number;
+  /** A strict limit: after this many pings the sonar stays silent (spec 6, "Silent Path"). */
+  readonly pingLimit?: number;
   readonly botRoute: readonly BotStep[];
 }
 
@@ -112,6 +117,10 @@ export function parseLevel(raw: unknown): ParsedLevel {
   if (o.hint !== undefined && typeof o.hint !== 'string') fail(id, 'hint must be text');
   if (o.startStones !== undefined && !Number.isInteger(o.startStones))
     fail(id, 'startStones must be a whole number');
+  if (o.echo !== undefined && !(typeof o.echo === 'number' && o.echo >= 1 && o.echo <= 3))
+    fail(id, 'echo must be a number from 1 to 3');
+  if (o.pingLimit !== undefined && !(Number.isInteger(o.pingLimit) && (o.pingLimit as number) >= 1))
+    fail(id, 'pingLimit must be a whole number, at least 1');
 
   const tiles = o.tiles;
   let start: Vec2 | null = null;

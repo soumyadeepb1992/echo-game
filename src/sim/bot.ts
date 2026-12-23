@@ -1,11 +1,79 @@
 import { TICK_RATE } from './fixedTimestep';
-import type { BotPace, BotStep, ParsedLevel } from './level';
+import { Tile, type TileGrid } from './grid';
+import { MinHeap } from './heap';
+import type { BotPace, BotStep, ParsedLevel, TileXY } from './level';
 import { NO_INPUT, Simulation, type SimEvent, type TickInput } from './simulation';
 import type { Seed } from './rng';
 
 /** Joystick magnitude the bot uses for each pace (see TUNING.player thresholds). */
 const PACE_MAGNITUDE: Record<BotPace, number> = { sneak: 0.35, walk: 0.65, run: 1 };
 const ARRIVE = 0.12;
+/** Waypoints along a found path only need to be passed near. */
+const ARRIVE_VIA = 0.35;
+/** The bot's path finder treats a water tile as this many dry ones (water is loud). */
+const WATER_COST = 8;
+
+/**
+ * Shortest path for the bot from tile to tile (8 directions, no corner cutting), avoiding
+ * water where it can. Returns the tile centres to walk through after the start, or null.
+ */
+export function botPath(
+  grid: TileGrid,
+  from: TileXY,
+  to: TileXY,
+): { x: number; y: number }[] | null {
+  const w = grid.width;
+  const idx = (x: number, y: number): number => y * w + x;
+  const start = idx(from[0], from[1]);
+  const goal = idx(to[0], to[1]);
+  if (!grid.isWalkable(to[0], to[1])) return null;
+  const dist = new Map<number, number>([[start, 0]]);
+  const prev = new Map<number, number>();
+  let seq = 0;
+  const heap = new MinHeap<{ i: number; d: number; s: number }>((a, b) =>
+    a.d !== b.d ? a.d < b.d : a.s < b.s,
+  );
+  heap.push({ i: start, d: 0, s: seq++ });
+  while (heap.size > 0) {
+    const cur = heap.pop();
+    if (!cur) break;
+    if (cur.d > (dist.get(cur.i) ?? Infinity)) continue;
+    if (cur.i === goal) break;
+    const cx = cur.i % w;
+    const cy = Math.floor(cur.i / w);
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ] as const) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!grid.isWalkable(nx, ny)) continue;
+      if (dx !== 0 && dy !== 0 && (!grid.isWalkable(cx + dx, cy) || !grid.isWalkable(cx, cy + dy)))
+        continue;
+      const step =
+        (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1) *
+        (grid.tileAt(nx, ny) === Tile.Water ? WATER_COST : 1);
+      const nd = cur.d + step;
+      const ni = idx(nx, ny);
+      if (nd < (dist.get(ni) ?? Infinity)) {
+        dist.set(ni, nd);
+        prev.set(ni, cur.i);
+        heap.push({ i: ni, d: nd, s: seq++ });
+      }
+    }
+  }
+  if (!dist.has(goal)) return null;
+  const tiles: number[] = [];
+  for (let i: number | undefined = goal; i !== undefined && i !== start; i = prev.get(i))
+    tiles.push(i);
+  return tiles.reverse().map((i) => ({ x: (i % w) + 0.5, y: Math.floor(i / w) + 0.5 }));
+}
 const STUCK_TICKS = 3 * TICK_RATE;
 
 /**
@@ -17,6 +85,8 @@ export class BotDriver {
   private waitLeft = -1;
   private bestDist = Infinity;
   private sinceProgress = 0;
+  /** Remaining waypoints of a `find` step. */
+  private via: { x: number; y: number }[] | null = null;
   stuck = false;
 
   constructor(private readonly route: readonly BotStep[]) {}
@@ -47,12 +117,24 @@ export class BotDriver {
           this.advance();
           continue;
         case 'goto': {
-          const tx = step.to[0] + 0.5;
-          const ty = step.to[1] + 0.5;
+          if (step.find && this.via === null) {
+            const here: TileXY = [Math.floor(sim.player.x), Math.floor(sim.player.y)];
+            this.via = botPath(sim.grid, here, step.to) ?? [];
+            this.via.pop(); // the last tile is the target itself
+          }
+          const next = this.via?.[0];
+          const tx = next ? next.x : step.to[0] + 0.5;
+          const ty = next ? next.y : step.to[1] + 0.5;
           const dx = tx - sim.player.x;
           const dy = ty - sim.player.y;
           const d = Math.hypot(dx, dy);
-          if (d < ARRIVE) {
+          if (next && d < ARRIVE_VIA) {
+            this.via?.shift();
+            this.bestDist = Infinity;
+            this.sinceProgress = 0;
+            continue;
+          }
+          if (!next && d < ARRIVE) {
             this.advance();
             continue;
           }
@@ -74,6 +156,7 @@ export class BotDriver {
 
   private advance(): void {
     this.index++;
+    this.via = null;
     this.waitLeft = -1;
     this.bestDist = Infinity;
     this.sinceProgress = 0;

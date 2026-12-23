@@ -451,9 +451,10 @@ export class Simulation {
       const tile = this.grid.tileAtPoint(p.x, p.y);
       if (tile === Tile.Alcove) return; // footsteps are silent in an alcove
       const water = tile === Tile.Water;
-      const radius = water
-        ? Math.max(TUNING.noise.splash, TUNING.noise.step[p.pace])
-        : TUNING.noise.step[p.pace];
+      const radius =
+        (water
+          ? Math.max(TUNING.noise.splash, TUNING.noise.step[p.pace])
+          : TUNING.noise.step[p.pace]) * this.echo;
       noises.push({ x: p.x, y: p.y, radius, source: water ? 'splash' : 'step' });
       events.push({
         type: 'footstep',
@@ -498,7 +499,7 @@ export class Simulation {
       const x = lever.at[0] + 0.5;
       const y = lever.at[1] + 0.5;
       events.push({ type: 'lever', index: i, x, y });
-      noises.push({ x, y, radius: TUNING.noise.lever, source: 'lever' });
+      noises.push({ x, y, radius: TUNING.noise.lever * this.echo, source: 'lever' });
       events.push(...this.applyDoors());
     });
 
@@ -512,7 +513,7 @@ export class Simulation {
         prog.keys--;
         prog.unlocked.add(i);
         events.push({ type: 'unlocked', x: tx + 0.5, y: ty + 0.5 });
-        noises.push({ x: p.x, y: p.y, radius: TUNING.noise.unlock, source: 'unlock' });
+        noises.push({ x: p.x, y: p.y, radius: TUNING.noise.unlock * this.echo, source: 'unlock' });
         events.push(...this.applyDoors());
       });
     }
@@ -547,14 +548,25 @@ export class Simulation {
     return [{ type: 'doors-changed', opened, closed }];
   }
 
+  /** How far sound carries in this level (spec 6, "Echo Chamber"): scales noises and pings. */
+  private get echo(): number {
+    return this.level.data.echo ?? 1;
+  }
+
+  /** Pings left under the level's `pingLimit`, or null when there is no limit. */
+  get pingsLeft(): number | null {
+    const limit = this.level.data.pingLimit;
+    return limit === undefined ? null : Math.max(0, limit - this.pingsUsed);
+  }
+
   private firePing(rawCharge: number, events: SimEvent[], noises: Noise[]): void {
-    if (this.pingCooldown > 0) {
+    if (this.pingCooldown > 0 || this.pingsLeft === 0) {
       events.push({ type: 'ping-denied' });
       return;
     }
     const charge = clamp(rawCharge, 0, 1);
-    const revealRadius = lerp(TUNING.pulse.revealSmall, TUNING.pulse.revealBig, charge);
-    const noiseRadius = lerp(TUNING.noise.pingSmall, TUNING.noise.pingBig, charge);
+    const revealRadius = lerp(TUNING.pulse.revealSmall, TUNING.pulse.revealBig, charge) * this.echo;
+    const noiseRadius = lerp(TUNING.noise.pingSmall, TUNING.noise.pingBig, charge) * this.echo;
     const { x, y } = this.player;
     const pulse: PulseState = {
       id: this.nextPulseId++,
@@ -661,7 +673,7 @@ export class Simulation {
   private landStones(events: SimEvent[], noises: Noise[]): void {
     this.stones = this.stones.filter((s) => {
       if (this.tick < s.landTick) return true;
-      const radius = TUNING.noise.stone;
+      const radius = TUNING.noise.stone * this.echo;
       noises.push({ x: s.toX, y: s.toY, radius, source: 'stone' });
       events.push({
         type: 'stone-landed',
