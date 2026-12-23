@@ -47,7 +47,9 @@ Decisions log) whenever a design decision changes.
   Don't change the RNG algorithm: golden-value tests guard it (it would change every Daily Dive and replay).
 - `src/game/`: Phaser scenes, rendering, effects; turns input into sim actions and draws sim state
   (interpolated with `FixedTimestep.alpha`).
-- `src/ui/`: menus, HUD, settings. `src/services/`: AuthService, ProfileService, ProgressStore, audio,
+- `src/ui/`: menu screens (`src/ui/scenes/*`, on the `UiScene` base: buttons, Back, fades, capture),
+  the result card, settings rows and **`strings.ts`: every player-facing word goes through `t()`**.
+  `src/services/`: AuthService, ProfileService, ProgressStore, audio,
   haptics. Game code talks to services only through their interfaces, so Supabase (milestone 9) slots in
   behind `VITE_AUTH_BACKEND` without rewrites.
 - `src/levels/`: level JSON + bot routes. **Every level ships with a bot route that a test plays to
@@ -57,7 +59,9 @@ Decisions log) whenever a design decision changes.
   route without the key move gets caught). The capture shots name levels with `level=N` (1-based).
 - High-DPI: Phaser 4 has no `resolution`; the canvas is sized in device pixels with `Scale.FIT` and scenes
   zoom their camera by `registry.get('renderScale')` (see `src/game/viewport.ts`).
-- Strings shown to players go through a lookup (structure for localisation) from milestone 6 on.
+- Strings shown to players go through `t()` in `src/ui/strings.ts` (add the key there).
+- Scenes are started by key (`'Menu'`, `'Game'`, `'Map'`, …), never by class name: the production build
+  shortens class names. `src/main.ts` picks the first scene (first launch → `Game`, later → `Menu`).
 
 ## Commands (run by CI; Claude may run them locally)
 
@@ -87,8 +91,9 @@ Decisions log) whenever a design decision changes.
 - The `screenshots` job (needs `web`) plays the bot routes in capture mode (`src/game/debug/capture.ts`) and
   uploads artifact `echo-screenshots` (1080×2340 PNGs of the first ping, big ping, heartbeat, catch,
   escape). Claude cannot see the phone: review visuals with `gh run download <run> -n echo-screenshots`
-  (or `npm run capture` locally) and read the PNGs. Add a shot to `SHOTS` in `scripts/capture.mjs` for
-  any new visual moment.
+  (or `npm run capture` locally; `CAPTURE_ONLY=<regex>` takes only some shots) and read the PNGs. Add a
+  shot to `SHOTS` in `scripts/capture.mjs` for any new visual moment. Menu screens are captured with
+  `?screen=<menu|map|settings|profile|credits|name>&hold=<frames>` (`tapped` skips "Tap to start").
 - `.github/workflows/pages.yml`: web build → GitHub Pages (`https://soumyadeepb1992.github.io/echo-game/`).
 - Workflows use `permissions: contents: read` unless they need more. **Never use `pull_request_target`.**
   Anything that needs secrets must not run for pull requests from forks; signed release builds run only on

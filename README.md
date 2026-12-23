@@ -5,7 +5,7 @@
 Echo is a tense, quiet stealth game for Android phones. You're in total darkness; every ping lights up the
 cave around you in glowing lines, and tells the blind creatures exactly where you are.
 
-**Status:** early development (milestone 5: music, sound arrows, subtitles and calmer effects; the first five levels). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
+**Status:** early development (milestone 6: start screen, level map, stars, your name and a shareable result card; the first five levels). Full design: [`docs/GAME_SPEC.md`](docs/GAME_SPEC.md).
 
 ## How to play
 
@@ -18,8 +18,9 @@ You are in total darkness. **Reach the warm golden light: that's the exit.**
 | Big ping | **Hold** the sonar button: it fills up with small buzzes; release to fire a ping that sees much further, but is much louder | Hold Space |
 | Throw a stone | Once you carry echo stones, a stone button appears left of the sonar button. **Tap** it to throw a stone ahead of you, or **press and drag** from it to aim (further drag = further throw), then let go | F (throws ahead) |
 | Pause | The **II** button at the top right, or your phone's **Back** button | Esc |
-| Choose a level | Pause, then **Choose level** (levels unlock as you escape) | |
-| Settings | Pause, then **Settings**: sound effects, music, vibration, sound arrows, subtitles, calmer effects, text size (all remembered) | |
+| Choose a level | Start screen → **Play** opens the level map (levels unlock as you escape). In a level: pause → **Quit to map** | |
+| Settings | Start screen → **Settings**, or pause → **Settings**: sound effects, music, vibration, sound arrows, subtitles, calmer effects, text size, buttons on the left, battery saver (all remembered) | |
+| Share a result | After you escape, tap **Share** on the result card | |
 
 **Sound:** play with headphones if you can: creatures are heard on the side they are on, and the walls
 echo back as the ring reaches them. If your phone is on **Mute**, the game is silent too (set it to Sound or
@@ -56,7 +57,8 @@ shake, flicker and colour split.
 walls** (violet) bounce your ping round corners; a **flood** rises behind you in some levels; touch a
 **beacon** (teal diamond) to restart there if caught; the **exit** rings a soft bell every few seconds.
 
-**Stars (coming in milestone 6):** escape; collect all 3 fireflies; use par pings or fewer (shown at the top as `PINGS · PAR`).
+**Stars:** ★ escape; ★★ also collect all 3 fireflies; ★★★ also use par pings or fewer (shown at the top as `PINGS · PAR`).
+After your first escape you choose a name (or skip, and get one like Diver_4821); change it in **Profile**.
 
 **The levels so far (zone 1, the Caves):** 1 *First Ping* (no creatures), 2 *Soft Steps* (Sleepers),
 3 *The Listener*, 4 *Stone's Throw* (lure the guard away), 5 *Two Hunters* (split them up with two

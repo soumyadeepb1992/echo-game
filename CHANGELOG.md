@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 6: start screen, menus, stars, name and the shareable result card
+
+#### Added
+
+- **Animated start screen**: behind the title a real cave runs in the simulation. The sonar pings
+  from a hidden alcove, the walls light up in neon, and a Listener patrols and comes to look at
+  the noise. The title's letters appear one by one and flare with every ping. "Tap to start"
+  (which also turns the sound on) brings in Play, Daily Dive (coming soon), Settings, Profile and
+  Credits. Back on the start screen asks before leaving the app.
+- **First launch** still goes straight into level 1 with no menus; every later launch opens the start
+  screen.
+- **Level map**: zone 1's levels on a winding path with your stars, locks on levels not yet open
+  and a ring on the current one; zones 2 and 3 are shown as coming in a later update.
+- **Stars** (spec 3.6): ★ escape, ★★ also all three fireflies, ★★★ also par pings or fewer.
+- **Level intro card**: level number, name, par, fireflies and your best stars as the level starts.
+- **Level complete**: the exit light floods the screen, the stars land one by one with a chime each,
+  then the **result card**: level, stars, pings vs par, time, fireflies, a neon picture of the cave
+  you revealed, and your name. Buttons: Next, Retry, Map, **Share** (the Android share sheet with a
+  1080×1350 picture; the Web Share API or a download on the web).
+- **Choose your name** after escaping level 1 for the first time (3–16 letters, numbers or _;
+  skippable, which gives a name such as Diver_4821). Change it any time in **Profile**, which also
+  shows levels escaped, stars, fireflies and pings sent.
+- **Settings screen** from the start screen, with two new settings: **buttons on the left** (for
+  left-handed players) and **battery saver** (draws at 60 fps instead of up to 120).
+- **Credits** with licences and a privacy note (everything stays on the phone).
+- Progress, best results and the guest profile are saved on the phone (`LocalAuthService`,
+  `LocalProfileService`, `LocalProgressStore`), ready for sign-in in milestone 9.
+- All words shown to players go through one lookup table (`src/ui/strings.ts`), ready for
+  translation.
+
+#### Changed
+
+- The pause menu is now Resume, Restart level, Settings, Quit to map.
+
 ### Milestone 5: music, sound arrows, subtitles and calmer effects
 
 #### Added
