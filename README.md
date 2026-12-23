@@ -109,7 +109,59 @@ Nothing needs to be installed on the developer's PC: every build, test and packa
 | Workflow | When | What |
 |---|---|---|
 | `ci.yml` | every push / pull request | lint, type-check, tests, web build, **debug APK**; on `main` also refreshes the `debug-latest` pre-release |
-| `pages.yml` | every push to `main` | deploys the web build to GitHub Pages |
+| `ci.yml` → store job | every push to `main` | Play screenshots (1080 × 1920) and a gameplay clip (MP4 + GIF): artifact `echo-store` |
+| `release.yml` | a pushed `vX.Y.Z` tag (developer only) | signed **APK + AAB**, attached to a GitHub Release with notes from `CHANGELOG.md` |
+| `pages.yml` | every push to `main` | deploys the web build and the [privacy policy](https://soumyadeepb1992.github.io/echo-game/privacy.html) to GitHub Pages |
+
+## Releasing (Google Play)
+
+Release builds are signed with the **upload key**. Google re-signs the app for players with its own
+key (Play App Signing), so if the upload key is ever lost, Google can reset it.
+
+### Once: the upload key
+
+1. The key is made **on the developer's PC** with the `keytool` that comes with Java (never in CI),
+   into `D:\Soumyadeep\personal\ECHO-keys\upload\`, outside the project folder. Claude runs this only
+   after the developer says OK.
+2. **Back it up in two places** before anything else: a password manager entry (attach the
+   `.keystore` file and store both passwords and the alias with it) and a USB stick kept offline.
+   Check the backup opens.
+3. Add four **repository secrets** in GitHub: open the repo → **Settings** → **Secrets and
+   variables** → **Actions** → **New repository secret**, once for each:
+
+   | Name | Value |
+   |---|---|
+   | `ANDROID_KEYSTORE_BASE64` | the keystore file as base64 text (Claude makes this file for you to paste) |
+   | `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+   | `ANDROID_KEY_ALIAS` | the key alias (`echo-upload`) |
+   | `ANDROID_KEY_PASSWORD` | the key password |
+
+   Delete the base64 text file afterwards. Secrets can be replaced but never read back.
+
+### Each release
+
+1. In `CHANGELOG.md`, rename **Unreleased** to the new version (`## [1.0.0] - 2026-12-24`) and set the
+   same `version` in `package.json`. Commit, push, wait for green CI.
+2. The developer OKs the version; then the tag `v1.0.0` is pushed. `release.yml` checks the versions
+   match, runs every test, builds the signed `echo-v1.0.0.apk` and `echo-v1.0.0.aab`, checks the
+   signature, and creates the **GitHub Release** with them. `versionCode` = major×10000 + minor×100 +
+   patch (1.0.0 → 10000), so it always grows.
+3. Try the release APK on the phone first: download `echo-v1.0.0.apk` from the release page and
+   install it. It installs as **Echo**, next to **Echo Dev**.
+4. A **dry run** (Actions → Release → Run workflow) builds an unsigned release without the secrets,
+   to check the release build itself works.
+
+### Google Play (manual, in the Play Console)
+
+1. Create the app: name **Echo: See With Sound**, game, free.
+2. Fill in the store listing and the forms with the text in [`store/listing.md`](store/listing.md).
+   Pictures: [`store/icon-512.png`](store/icon-512.png),
+   [`store/feature-1024x500.png`](store/feature-1024x500.png), and the phone screenshots from the
+   latest `echo-store` artifact (Actions → latest run on `main` → Artifacts).
+3. Turn on **Play App Signing** (the default) and upload `echo-vX.Y.Z.aab` from the GitHub Release
+   to a testing track first.
+4. New personal developer accounts may have to run a **closed test** with a minimum number of
+   testers for some days before production. Check the current rule in the Play Console.
 
 ## Tech
 

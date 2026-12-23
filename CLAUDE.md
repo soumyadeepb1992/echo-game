@@ -79,6 +79,8 @@ Decisions log) whenever a design decision changes.
 | `npm run check` | All of the above |
 | `npm run audio-levels` | Measures every sound as a phone speaker plays it (>250 Hz); fails if one is below its minimum |
 | `npm run capture` | After `npm run build`: tall-phone screenshots into `captures/` (headless Edge locally, Chrome on CI) |
+| `node scripts/store.mjs` | After `npm run build`: Play screenshots (1080×1920) and the gameplay clip into `store-out/` (needs `npm install --no-save ffmpeg-static@5`) |
+| `node scripts/store-art.mjs` | Renders `store/art/*.html` to the committed Play icon and feature graphic |
 
 ## How CI works
 

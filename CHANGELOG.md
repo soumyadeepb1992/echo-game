@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Milestone 8: release pipeline and store material
+
+- `release.yml`: a `vX.Y.Z` tag pushed by the owner builds the **signed APK and AAB** (versionName
+  from the tag, versionCode = major×10000 + minor×100 + patch), checks that `package.json` and
+  `CHANGELOG.md` match the tag, runs every check, verifies the signature and attaches
+  `echo-vX.Y.Z.apk` / `.aab` to a GitHub Release with the changelog notes. Missing signing secrets
+  fail with a message naming them. A manual dry run builds an unsigned release without secrets.
+- Store material: Play icon (512 × 512) and feature graphic (1024 × 500) in the game's look
+  (`store/`, drawn by `scripts/store-art.mjs`); a CI job on `main` makes 1080 × 1920 phone
+  screenshots and a 16-second gameplay clip (MP4 + GIF), artifact `echo-store`. Capture mode
+  gained `film` (one frame per picture) for the clip.
+- Privacy policy (`PRIVACY.md`, and on GitHub Pages at `/privacy.html`), Play listing text and the
+  data safety / content rating answers (`store/listing.md`), and a step-by-step release guide in
+  the README.
+- The screenshots job may now take 40 minutes (more shots).
+
 ### Milestone 7b: Daily Dive
 
 - **Daily Dive**: one new cave a day, the same for every player (the day changes at 00:00 UTC,
