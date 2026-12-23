@@ -20,6 +20,13 @@ All notable changes to this project are documented here. The format is based on
   Chamber* (sound carries twice as far: sneak, and one stone pulls the exit's guard away), 14
   *Silent Path* (a maze with only three pings: light the way with stones and moss), 15 *The Deep*
   (the finale: drowned hall, locker hall with a lever, and a false exit).
+- **Holographic look** (tried on level 3 first, then chosen for the whole game): each ping lights
+  a scan grid on the floor that fades behind the ring; lit walls get measuring ticks and a spark
+  that runs along them; the ping ring has a turning segmented edge and a faint magenta ghost; a
+  targeting reticle turns round the diver; the screen has visor corners, fine scan lines and a slow
+  scanning band. "Calmer effects" stops the moving parts. The start screen's cave uses it too.
+- **The level's number and name** stay small at the top of the screen, and the pause menu is titled
+  with them ("Level 3 · The Listener").
 - **Level map by zone**: one page per zone with its own colour, ‹ › to move between them; it opens
   on the zone you're playing. The total shows stars out of 45.
 - Levels can now limit pings (`pingLimit`): the intro card says "Only 3 pings in this level", the
