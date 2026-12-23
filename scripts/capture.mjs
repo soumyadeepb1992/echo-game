@@ -46,7 +46,10 @@ const SHOTS = [
   { name: '29-look-future-ping', query: 'level=3&bot&seed=shot&at=ping:1&hold=14&look=future' },
   { name: '30-look-classic-big', query: 'level=3&bot&seed=shot&at=ping:2&hold=20&look=classic' },
   { name: '31-look-future-big', query: 'level=3&bot&seed=shot&at=ping:2&hold=20&look=future' },
-  { name: '32-look-future-hunt', query: 'level=3&bot=caught&seed=shot&at=tick:150&hold=60&look=future' },
+  {
+    name: '32-look-future-hunt',
+    query: 'level=3&bot=caught&seed=shot&at=tick:150&hold=60&look=future',
+  },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });
