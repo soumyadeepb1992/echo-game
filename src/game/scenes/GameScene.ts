@@ -9,7 +9,7 @@ import {
   listenToLifecycle,
   soundMode,
 } from '../../services/platform';
-import { prefs, updateSettings } from '../../services/prefs';
+import { prefs, TEXT_SCALES, updateSettings } from '../../services/prefs';
 import { campaign, completeLevel, levelsOpen, playLevel } from '../../services/campaign';
 import { BotDriver } from '../../sim/bot';
 import { FixedTimestep, TICK_MS } from '../../sim/fixedTimestep';
@@ -32,6 +32,7 @@ import { StoneButton } from '../input/StoneButton';
 import { createTextures, TEX } from '../render/textures';
 import { WorldRenderer, type DrawState } from '../render/WorldRenderer';
 import { Dialog, type DialogButton } from '../ui/Dialog';
+import { SoundCues, type CueKind } from '../ui/SoundCues';
 import { COLORS, FONT } from '../ui/theme';
 import { readSafeArea, type SafeArea } from '../viewport';
 
@@ -58,9 +59,20 @@ export interface GameSceneData {
   readonly level?: number;
 }
 
-type DialogKind = 'pause' | 'result' | 'levels';
+type DialogKind = 'pause' | 'result' | 'levels' | 'settings';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** The zone a level belongs to, from its id ("z1-03-…" → 1). */
+const zoneOf = (id: string): number => Number(/^z(\d+)-/.exec(id)?.[1] ?? 1);
+
+/** Words for creature sounds in subtitles. */
+const CREATURE_NAME: Readonly<Record<string, string>> = {
+  listener: 'Listener',
+  sleeper: 'Sleeper',
+  stalker: 'Stalker',
+  mimic: 'something',
+};
 
 /**
  * The game. Runs the pure simulation on a fixed timestep and draws it in the Neon Sonar style,
@@ -89,6 +101,10 @@ export class GameScene extends Phaser.Scene {
   private hintText!: Phaser.GameObjects.Text;
   private soundNote!: Phaser.GameObjects.Text;
   private titleText!: Phaser.GameObjects.Text;
+  private cues!: SoundCues;
+  /** HUD texts and their base font sizes, for the text size setting. */
+  private sizedTexts: [Phaser.GameObjects.Text, number][] = [];
+  private nextHumCueAt = 0;
   // Timed HUD effects, driven by game time (not tweens) so captures are exact.
   private startedAt: number | null = null;
   private hintFadeAt: number | null = null;
@@ -189,6 +205,9 @@ export class GameScene extends Phaser.Scene {
     this.caughtAt = -Infinity;
     this.lastBeatAt = -Infinity;
     this.joystick = new Joystick();
+    this.sizedTexts = [];
+    this.nextHumCueAt = 0;
+    audio.setZone(zoneOf(level.data.id));
 
     // Two cameras: the world camera follows the player; the HUD camera stays still.
     this.worldLayer = this.add.container(0, 0);
@@ -234,6 +253,7 @@ export class GameScene extends Phaser.Scene {
       audio.setTension(0);
       audio.setFlood(0);
       audio.setFireflyHum(0, 0);
+      audio.setExitHum(0, 0);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
     });
   }
@@ -260,12 +280,19 @@ export class GameScene extends Phaser.Scene {
   ): Phaser.GameObjects.Text {
     const t = this.add.text(x, y, value, {
       fontFamily: FONT,
-      fontSize: `${size}px`,
+      fontSize: `${Math.round(size * prefs.textScale)}px`,
       color,
       resolution: this.rs,
     });
     this.hudLayer.add(t);
+    this.sizedTexts.push([t, size]);
     return t;
+  }
+
+  /** The text size setting changed: resize the HUD text (dialogs are rebuilt). */
+  private applyTextScale(): void {
+    for (const [t, size] of this.sizedTexts) t.setFontSize(Math.round(size * prefs.textScale));
+    this.invText.setY(this.pingText.y + this.pingText.height + 4);
   }
 
   private createHud(name: string, hint: string): void {
@@ -291,6 +318,7 @@ export class GameScene extends Phaser.Scene {
     this.pingText = this.text(left + 16, top + 14, '', 14, COLORS.textMid);
     this.invText = this.text(left + 16, top + 36, '', 13, COLORS.textDim);
     this.updatePingText();
+    this.invText.setY(this.pingText.y + this.pingText.height + 4);
 
     this.titleText = this.text(this.viewW / 2, top + 64, name, 22, COLORS.textBright)
       .setOrigin(0.5)
@@ -310,6 +338,15 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setAlign('center')
       .setLineSpacing(6);
+
+    this.cues = new SoundCues(this, this.hudLayer, {
+      viewW: this.viewW,
+      viewH: this.viewH,
+      safe: this.safe,
+      renderScale: this.rs,
+      textScale: prefs.textScale,
+      subtitleY: this.viewH - bottom - 196,
+    });
 
     this.pauseButton = { x: this.viewW - right - 34, y: top + 30, r: 26 };
     this.pulse = new PulseButton(this.viewW - right - 70, this.viewH - bottom - 78);
@@ -491,6 +528,7 @@ export class GameScene extends Phaser.Scene {
         this.restartAt = null;
         const events = this.sim.restartFromCheckpoint();
         this.world.resetEffects();
+        this.cues.clear();
         for (const e of events) this.onSimEvent(e);
         this.updatePingText();
         this.prevPlayer = { x: this.sim.player.x, y: this.sim.player.y };
@@ -542,8 +580,10 @@ export class GameScene extends Phaser.Scene {
       lockOpen: (tx, ty) => !sim.grid.isSolid(tx, ty),
       aim,
     };
+    this.world.calm = prefs.reduceMotion;
     this.world.draw(time, state);
     this.drawHud(time);
+    this.updateCues(time);
     if (!this.capture) this.checkGlowCost(delta);
   }
 
@@ -574,6 +614,7 @@ export class GameScene extends Phaser.Scene {
     if (this.captureMomentAt === null && momentReached(c.at, this.sim)) {
       this.captureMomentAt = this.captureFrame;
       if (c.pause) this.openPause();
+      if (c.settings) this.openSettings();
     }
     const done =
       this.captureMomentAt !== null && this.captureFrame - this.captureMomentAt >= c.hold;
@@ -615,17 +656,26 @@ export class GameScene extends Phaser.Scene {
           audio.playerStep(pace === 'run' ? 'run' : pace === 'walk' ? 'walk' : 'sneak', e.water);
         } else {
           audio.creatureStep(e.x, e.y, e.alerted, e.kind, e.water);
+          const who = CREATURE_NAME[e.kind ?? 'listener'] ?? 'creature';
+          this.cue(
+            'creature',
+            e.x,
+            e.y,
+            e.alerted ? `${who} running` : `${who} steps`,
+            `steps-${who}`,
+          );
         }
         break;
       case 'creature-alerted':
         if (e.woke) {
-          audio.sleeperWake(
-            this.sim.creatures[e.creatureId]?.x ?? e.x,
-            this.sim.creatures[e.creatureId]?.y ?? e.y,
-          );
+          const c = this.sim.creatures[e.creatureId];
+          audio.sleeperWake(c?.x ?? e.x, c?.y ?? e.y);
           haptics.medium();
+          this.cue('creature', c?.x ?? e.x, c?.y ?? e.y, 'Sleeper wakes, snarling');
         } else {
           audio.creatureAlert(e.x, e.y);
+          const c = this.sim.creatures[e.creatureId];
+          this.cue('creature', c?.x ?? e.x, c?.y ?? e.y, 'growl, coming to look');
         }
         break;
       case 'creature-revealed':
@@ -634,12 +684,16 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'creature-breath':
         audio.sleeperBreath(e.x, e.y);
+        this.cue('creature', e.x, e.y, 'slow breathing', `breath-${e.creatureId}`);
         break;
       case 'fake-ping':
         audio.fakePing(e.x, e.y);
+        this.cue('world', e.x, e.y, 'a ping, not yours');
         break;
       case 'mimic-call':
+        // Deliberately the same cue as the real exit: the Mimic's trick works on screen too.
         audio.exitCall(e.x, e.y);
+        this.cue('exit', e.x, e.y, 'exit bell', `bell-${e.creatureId}`);
         break;
       case 'stone-thrown':
         audio.stoneThrow();
@@ -648,15 +702,18 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'stone-landed':
         audio.stoneLand(e.x, e.y);
+        this.cue('stone', e.x, e.y, 'stone clacks');
         break;
       case 'pickup':
         audio.pickup(e.kind);
+        if (e.kind === 'firefly') this.cue('firefly', e.x, e.y, 'firefly caught');
         haptics.light();
         this.updatePingText();
         break;
       case 'lever':
         audio.lever(e.x, e.y);
         haptics.heavy();
+        this.cue('world', e.x, e.y, 'lever clanks');
         break;
       case 'unlocked':
         audio.unlockDoor();
@@ -664,7 +721,10 @@ export class GameScene extends Phaser.Scene {
         this.updatePingText();
         break;
       case 'doors-changed':
-        for (const [tx, ty] of e.opened) audio.doorOpen(tx + 0.5, ty + 0.5);
+        for (const [tx, ty] of e.opened) {
+          audio.doorOpen(tx + 0.5, ty + 0.5);
+          this.cue('world', tx + 0.5, ty + 0.5, 'door grinds open', 'door');
+        }
         break;
       case 'checkpoint':
         audio.checkpoint();
@@ -741,8 +801,12 @@ export class GameScene extends Phaser.Scene {
       if (Math.hypot(exit.x - p.x, exit.y - p.y) < 14) {
         audio.exitCall(exit.x, exit.y);
         this.world.exitCall(now);
+        this.cue('exit', exit.x, exit.y, 'exit bell', 'bell-exit');
       }
     }
+    const toExit = Math.hypot(exit.x - p.x, exit.y - p.y);
+    audio.setExitHum(playing ? clamp01(1 - toExit / 6) ** 2 : 0, (exit.x - p.x) / 4);
+    let fly: { x: number; y: number } | null = null;
     let hum = 0;
     let pan = 0;
     for (const item of this.sim.level.items) {
@@ -753,11 +817,37 @@ export class GameScene extends Phaser.Scene {
       if (v > hum) {
         hum = v;
         pan = dx / 3;
+        fly = { x: item.tx + 0.5, y: item.ty + 0.5 };
       }
     }
     audio.setFireflyHum(playing ? hum * hum : 0, pan);
     const flood = this.sim.floodLevel;
-    audio.setFlood(playing && flood !== null ? clamp01(1 - (flood - p.y) / 8) : 0);
+    const roar = playing && flood !== null ? clamp01(1 - (flood - p.y) / 8) : 0;
+    audio.setFlood(roar);
+    if (playing && now >= this.nextHumCueAt) {
+      this.nextHumCueAt = now + 1200;
+      if (fly) this.cue('firefly', fly.x, fly.y, 'firefly humming', 'hum-firefly');
+      if (roar > 0.2 && flood !== null)
+        this.cue('water', p.x, flood, roar > 0.6 ? 'water roaring close' : 'water rising', 'flood');
+    }
+  }
+
+  /** A sound you could hear: an arc at the screen edge if it's off screen, and a subtitle. */
+  private cue(kind: CueKind, x: number, y: number, words: string, key?: string): void {
+    const p = this.sim.player;
+    this.cues.add(kind, x, y, x - p.x, y - p.y, words, this.now, key);
+  }
+
+  private updateCues(now: number): void {
+    const cam = this.cameras.main;
+    const k = cam.zoom / this.rs;
+    this.cues.update(
+      now,
+      (x, y) => ({ x: (x * this.tile - cam.scrollX) * k, y: (y * this.tile - cam.scrollY) * k }),
+      this.renderPlayer,
+      prefs.cues,
+      prefs.subtitles || (this.capture?.subs ?? false),
+    );
   }
 
   private onCaught(): void {
@@ -947,6 +1037,7 @@ export class GameScene extends Phaser.Scene {
       viewW: this.viewW,
       viewH: this.viewH,
       renderScale: this.rs,
+      textScale: prefs.textScale,
       title,
       lines,
       buttons,
@@ -961,23 +1052,46 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openPause(): void {
-    const onOff = (v: boolean): string => (v ? 'On' : 'Off');
-    // Toggling rebuilds the menu so the labels show the new state.
-    const toggle = (change: Parameters<typeof updateSettings>[0]) => () => {
-      updateSettings(change);
-      this.openPause();
-    };
     const buttons: DialogButton[] = [
       { label: 'Resume', action: () => this.resume() },
       { label: 'Restart level', action: () => this.startLevel(this.levelIndex) },
       { label: 'Choose level', action: () => this.openLevels() },
-      { label: `Sound effects: ${onOff(prefs.sound)}`, action: toggle({ sound: !prefs.sound }) },
-      { label: `Music: ${onOff(prefs.music)}`, action: toggle({ music: !prefs.music }) },
-      { label: `Vibration: ${onOff(prefs.haptics)}`, action: toggle({ haptics: !prefs.haptics }) },
+      { label: 'Settings', action: () => this.openSettings() },
       { label: 'Diagnostics', action: () => this.scene.start('Diagnostics') },
     ];
     if (isNative()) buttons.push({ label: 'Leave Echo', action: () => exitApp() });
     this.openDialog('pause', 'Paused', [], buttons);
+  }
+
+  /** Sound, vibration and accessibility settings (spec 8, 9), saved on the device. */
+  private openSettings(): void {
+    const onOff = (v: boolean): string => (v ? 'On' : 'Off');
+    // Each change rebuilds the menu so the labels show the new state.
+    const set = (change: Parameters<typeof updateSettings>[0]) => () => {
+      updateSettings(change);
+      this.applyTextScale();
+      this.openSettings();
+    };
+    const sizes = ['Normal', 'Large', 'Larger'];
+    const sizeIndex = Math.max(0, TEXT_SCALES.indexOf(prefs.textScale));
+    const nextSize = TEXT_SCALES[(sizeIndex + 1) % TEXT_SCALES.length] ?? 1;
+    const buttons: DialogButton[] = [
+      { label: `Sound effects: ${onOff(prefs.sound)}`, action: set({ sound: !prefs.sound }) },
+      { label: `Music: ${onOff(prefs.music)}`, action: set({ music: !prefs.music }) },
+      { label: `Vibration: ${onOff(prefs.haptics)}`, action: set({ haptics: !prefs.haptics }) },
+      { label: `Sound arrows: ${onOff(prefs.cues)}`, action: set({ cues: !prefs.cues }) },
+      {
+        label: `Subtitles: ${onOff(prefs.subtitles)}`,
+        action: set({ subtitles: !prefs.subtitles }),
+      },
+      {
+        label: `Calmer effects: ${onOff(prefs.reduceMotion)}`,
+        action: set({ reduceMotion: !prefs.reduceMotion }),
+      },
+      { label: `Text size: ${sizes[sizeIndex] ?? 'Normal'}`, action: set({ textScale: nextSize }) },
+      { label: 'Back', action: () => this.openPause() },
+    ];
+    this.openDialog('settings', 'Settings', [], buttons);
   }
 
   /** The levels you have unlocked (the full level map comes in milestone 6). */
@@ -1035,7 +1149,7 @@ export class GameScene extends Phaser.Scene {
 
   private onBack(): void {
     if (this.dialogKind === 'pause') this.resume();
-    else if (this.dialogKind === 'levels') this.openPause();
+    else if (this.dialogKind === 'levels' || this.dialogKind === 'settings') this.openPause();
     else if (this.dialogKind === null) this.openPause();
   }
 }

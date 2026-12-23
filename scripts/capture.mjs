@@ -25,6 +25,8 @@ const SHOTS = [
   { name: '09-moss-and-stones', query: 'level=4&bot&seed=shot&at=ping:1&hold=50' },
   { name: '10-stone-lands', query: 'level=4&bot&seed=shot&at=throw:1&hold=36' },
   { name: '11-two-hunters', query: 'level=5&bot&seed=shot&at=throw:2&hold=40' },
+  { name: '12-subtitles', query: 'level=5&bot&seed=shot&at=throw:2&hold=70&subs' },
+  { name: '13-settings', query: 'level=1&bot&seed=shot&at=ping:1&hold=30&settings' },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });

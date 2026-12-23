@@ -2,7 +2,7 @@ import { Preferences } from '@capacitor/preferences';
 
 /**
  * Player settings (spec 10, item 8). Saved on the device with Capacitor Preferences (localStorage
- * on the web). The pause menu has sound, music and vibration toggles; the full settings screen
+ * on the web). Changed from Settings in the pause menu (milestone 5); the main-menu settings screen
  * comes in milestone 6.
  */
 export interface Settings {
@@ -13,7 +13,15 @@ export interface Settings {
   haptics: boolean;
   /** "Reduce flashing & motion" (spec 7): tones down shake, flashes, vignette pulses and split. */
   reduceMotion: boolean;
+  /** Arcs at the screen edge pointing at off-screen sounds (spec 9). On by default. */
+  cues: boolean;
+  /** Captions for key sounds, e.g. "[growl, left]" (spec 9). */
+  subtitles: boolean;
+  /** Text size: 1, 1.15 or 1.3 (spec 9). */
+  textScale: number;
 }
+
+export const TEXT_SCALES: readonly number[] = [1, 1.15, 1.3];
 
 const KEY = 'echo.settings.v1';
 
@@ -22,6 +30,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   music: true,
   haptics: true,
   reduceMotion: false,
+  cues: true,
+  subtitles: false,
+  textScale: 1,
 };
 
 /** The live settings. Read anywhere; change them with `updateSettings`. */
@@ -31,10 +42,13 @@ export const prefs: Settings = { ...DEFAULT_SETTINGS };
 export function sanitizeSettings(raw: unknown): Settings {
   const out: Settings = { ...DEFAULT_SETTINGS };
   if (raw && typeof raw === 'object') {
-    for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
-      const v = (raw as Record<string, unknown>)[key];
+    const r = raw as Record<string, unknown>;
+    for (const key of ['sound', 'music', 'haptics', 'reduceMotion', 'cues', 'subtitles'] as const) {
+      const v = r[key];
       if (typeof v === 'boolean') out[key] = v;
     }
+    if (typeof r.textScale === 'number' && TEXT_SCALES.includes(r.textScale))
+      out.textScale = r.textScale;
   }
   return out;
 }

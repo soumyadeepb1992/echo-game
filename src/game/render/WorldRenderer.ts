@@ -161,6 +161,8 @@ export class WorldRenderer {
   stats = { pieces: 0, runs: 0 };
   /** Chromatic split in CSS px (heartbeat, catch); 0 = off. */
   aberration = 0;
+  /** "Calmer effects" (reduce flashing & motion): no wall flicker, softer white flashes. */
+  calm = false;
 
   /**
    * With WebGL the glow is a real blur of the glow layer; without it (or on a slow phone) the
@@ -435,14 +437,14 @@ export class WorldRenderer {
         alpha = 1;
         core = 2.4 + 0.6 * m.boost;
         glow = 9 + 5 * m.boost;
-        hot = 1 - age / flashMs;
+        hot = (1 - age / flashMs) * (this.calm ? 0.4 : 1);
       } else if (age < FADE_MS) {
         const k = (age - flashMs) / (FADE_MS - flashMs);
         alpha = 1 - (1 - MEMORY_ALPHA) * ease(k);
         core = 2 - 0.7 * k;
         glow = 8 - 5 * k;
         // A slight flicker while fading (spec 7), different for each wall.
-        alpha *= 0.88 + 0.12 * Math.sin(now * 0.021 + wall * 1.7);
+        if (!this.calm) alpha *= 0.88 + 0.12 * Math.sin(now * 0.021 + wall * 1.7);
       } else {
         const k = (age - FADE_MS) / (MEMORY_MS - FADE_MS);
         alpha = MEMORY_ALPHA * (1 - k);

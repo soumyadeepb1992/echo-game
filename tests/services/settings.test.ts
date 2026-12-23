@@ -7,6 +7,11 @@ describe('settings', () => {
     expect(sanitizeSettings('nonsense')).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('accepts only the offered text sizes', () => {
+    expect(sanitizeSettings({ textScale: 1.3 }).textScale).toBe(1.3);
+    expect(sanitizeSettings({ textScale: 4 }).textScale).toBe(1);
+  });
+
   it('keeps saved choices and ignores unknown or wrongly typed values', () => {
     expect(sanitizeSettings({ music: false, sound: 'no', extra: 1 })).toEqual({
       ...DEFAULT_SETTINGS,

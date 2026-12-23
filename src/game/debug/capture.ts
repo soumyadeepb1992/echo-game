@@ -14,7 +14,8 @@ import type { BotStep } from '../../sim/level';
  * - `at=tick:N`, `at=ping:N` (after the N-th ping), `at=throw:N` (after the N-th stone) or
  *   `at=status:caught` picks the moment.
  * - `hold=F` frames to play after the moment (default 0); `freeze` stops the simulation at the
- *   moment while the effects keep playing; `pause` opens the pause menu at the moment.
+ *   moment while the effects keep playing; `pause` opens the pause menu at the moment, `settings`
+ *   the settings menu; `subs` shows subtitles.
  * - The page exposes `window.__echo`; `done` turns true once the picture is ready.
  */
 export interface CaptureState {
@@ -43,6 +44,8 @@ export interface CaptureConfig {
   readonly hold: number;
   readonly freeze: boolean;
   readonly pause: boolean;
+  readonly settings: boolean;
+  readonly subs: boolean;
 }
 
 /** Ticks simulated per frame while fast-forwarding to the moment. */
@@ -80,6 +83,8 @@ export function readCaptureConfig(): CaptureConfig | null {
     hold: Number(q.get('hold') ?? 0),
     freeze: q.has('freeze'),
     pause: q.has('pause'),
+    settings: q.has('settings'),
+    subs: q.has('subs'),
   };
 }
 
