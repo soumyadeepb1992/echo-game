@@ -34,6 +34,13 @@ const SHOTS = [
   { name: '18-result-card', query: 'level=1&bot&seed=shot&at=status:escaped&hold=60&ms=50' },
   { name: '19-choose-name', query: 'screen=name&hold=20' },
   { name: '20-profile', query: 'screen=profile&hold=20' },
+  { name: '21-map-zone3', query: 'screen=map&zone=3&hold=20' },
+  { name: '22-puddles', query: 'level=6&bot&seed=shot&at=ping:1&hold=50' },
+  { name: '23-lockers', query: 'level=8&bot&seed=shot&at=tick:700&hold=20' },
+  { name: '24-blackout-flood', query: 'level=10&bot&seed=shot&at=tick:720&hold=30' },
+  { name: '25-crystal-garden', query: 'level=11&bot&seed=shot&at=ping:2&hold=40' },
+  { name: '26-echo-chamber', query: 'level=13&bot&seed=shot&at=throw:1&hold=50' },
+  { name: '27-silent-path', query: 'level=14&bot&seed=shot&at=ping:3&hold=40' },
 ];
 
 const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' } });

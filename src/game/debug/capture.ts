@@ -100,6 +100,8 @@ export interface ScreenCapture {
   readonly hold: number;
   readonly frameMs: number;
   readonly flags: ReadonlySet<string>;
+  /** Every query parameter (e.g. `zone=3` for the map). */
+  readonly params: URLSearchParams;
 }
 
 export function readScreenCapture(): ScreenCapture | null {
@@ -112,6 +114,7 @@ export function readScreenCapture(): ScreenCapture | null {
     hold: Number(q.get('hold') ?? 60),
     frameMs: Math.min(100, Math.max(1, Number(q.get('ms') ?? 1000 / 60))),
     flags: new Set(q.keys()),
+    params: q,
   };
 }
 

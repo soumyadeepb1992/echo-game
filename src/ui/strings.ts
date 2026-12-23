@@ -17,12 +17,14 @@ const en = {
   'menu.leave': 'Leave',
   'menu.stay': 'Stay',
   // Map
-  'map.title': 'The Deep',
+  'map.title': 'Choose a level',
   'map.stars': '★ {n} of {total}',
   'map.zone1': 'Zone 1 · The Caves',
-  'map.zone2': 'Zone 2 · The Flooded Tunnels',
-  'map.zone3': 'Zone 3 · The Crystal Depths',
-  'map.soon': 'Coming in a later update',
+  'map.zone1.blurb': 'Learn to listen in the dark.',
+  'map.zone2': 'Zone 2 · The Sunken Station',
+  'map.zone2.blurb': 'Water, levers and something that follows.',
+  'map.zone3': 'Zone 3 · The Hollow',
+  'map.zone3.blurb': 'Crystal, false calls and the deep.',
   'map.locked': 'Escape level {n} to open this one',
   // Shared
   'common.back': 'Back',
@@ -83,6 +85,8 @@ const en = {
   'credits.version': 'Version {v}',
   // In the level
   'hud.pings': 'PINGS {n} · PAR {par}',
+  'hud.pingsLeft': 'PINGS LEFT {n} · PAR {par}',
+  'hud.noPings': 'NO PINGS LEFT',
   'hud.fireflies': 'FIREFLIES {n}/{total}',
   'hud.keys': 'KEY ×{n}',
   'hud.headphones': 'Best with headphones',
@@ -90,6 +94,7 @@ const en = {
   'intro.level': 'Level {n}',
   'intro.details': 'Par {par} pings · {flies} fireflies',
   'intro.best': 'Best: {stars}',
+  'intro.limit': 'Only {n} pings in this level',
   // Pause
   'pause.title': 'Paused',
   'pause.resume': 'Resume',

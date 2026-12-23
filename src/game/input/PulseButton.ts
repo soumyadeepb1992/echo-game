@@ -65,9 +65,10 @@ export class PulseButton {
     return c;
   }
 
-  draw(g: Phaser.GameObjects.Graphics, now: number, cooldown01: number): void {
+  /** `empty`: the level's ping limit is used up, so the button is drawn spent. */
+  draw(g: Phaser.GameObjects.Graphics, now: number, cooldown01: number, empty = false): void {
     const held = this.pointerId !== null;
-    const ready = cooldown01 <= 0;
+    const ready = cooldown01 <= 0 && !empty;
     const r = held ? this.radius * 0.94 : this.radius;
     g.fillStyle(COLORS.panel, 0.85);
     g.fillCircle(this.x, this.y, r);
@@ -83,7 +84,11 @@ export class PulseButton {
     g.beginPath();
     g.arc(this.x, this.y, 20, -Math.PI * 0.8, -Math.PI * 0.2);
     g.strokePath();
-    if (!ready) {
+    if (empty) {
+      // A slash through the glyph: the sonar is silent for the rest of the level.
+      g.lineStyle(2, 0xff9fb0, 0.7);
+      g.lineBetween(this.x - 16, this.y + 14, this.x + 16, this.y - 18);
+    } else if (!ready) {
       g.lineStyle(3, 0xffffff, 0.25);
       g.beginPath();
       g.arc(this.x, this.y, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cooldown01);

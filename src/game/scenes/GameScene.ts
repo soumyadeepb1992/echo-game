@@ -358,13 +358,20 @@ export class GameScene extends Phaser.Scene {
     this.introTexts.push(
       card(top + 126, t('intro.details', { par: data.par, flies }), 13, COLORS.textMid),
     );
-    if (best)
+    let lineY = top + 148;
+    if (data.pingLimit !== undefined) {
+      this.introTexts.push(card(lineY, t('intro.limit', { n: data.pingLimit }), 13, '#ff9fb0'));
+      lineY += 22;
+    }
+    if (best) {
       this.introTexts.push(
-        card(top + 148, t('intro.best', { stars: starText(best.stars) }), 13, '#ffd27a'),
+        card(lineY, t('intro.best', { stars: starText(best.stars) }), 13, '#ffd27a'),
       );
+      lineY += 22;
+    }
 
     // Spec 1.1: a 2-second "play with headphones" note inside the level, not a screen.
-    const note = (this.soundNote = card(top + 174, t('hud.headphones'), 13, COLORS.textDim));
+    const note = (this.soundNote = card(lineY + 4, t('hud.headphones'), 13, COLORS.textDim));
     note.setAlpha(0);
 
     this.hintText = this.text(this.viewW / 2, this.viewH - bottom - 160, hint, 13, COLORS.textDim)
@@ -395,7 +402,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updatePingText(): void {
-    this.pingText.setText(t('hud.pings', { n: this.sim.pingsUsed, par: this.sim.level.data.par }));
+    const left = this.sim.pingsLeft;
+    const par = this.sim.level.data.par;
+    if (left === null) this.pingText.setText(t('hud.pings', { n: this.sim.pingsUsed, par }));
+    else if (left > 0) this.pingText.setText(t('hud.pingsLeft', { n: left, par }));
+    else this.pingText.setText(t('hud.noPings'));
+    this.pingText.setColor(left === 0 ? '#ff9fb0' : COLORS.textMid);
     const parts: string[] = [];
     const flies = this.sim.level.items.filter((i) => i.kind === 'firefly').length;
     if (flies > 0) parts.push(t('hud.fireflies', { n: this.sim.firefliesCollected, total: flies }));
@@ -1063,7 +1075,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.joystick.draw(g);
-    this.pulse.draw(g, now, this.sim.pingCooldown / TUNING.pulse.cooldownTicks);
+    this.pulse.draw(
+      g,
+      now,
+      this.sim.pingCooldown / TUNING.pulse.cooldownTicks,
+      this.sim.pingsLeft === 0,
+    );
     if (this.stonesUsable) this.stoneButton.draw(g, this.sim.stonesCarried);
     else if (this.stoneButton.pointerId !== null) this.stoneButton.cancel();
   }
