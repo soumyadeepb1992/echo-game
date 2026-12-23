@@ -8,6 +8,7 @@ import { TUNING } from '../../sim/tuning';
 import type { Vec2 } from '../../sim/vec';
 import type { WallMaterial, WallSegment } from '../../sim/walls';
 import { COLORS } from '../ui/theme';
+import { FutureLook, type Look } from './FutureLook';
 import { TEX } from './textures';
 
 /** Timings for the wall reveal (spec 3.2, 7). */
@@ -163,6 +164,8 @@ export class WorldRenderer {
   aberration = 0;
   /** "Calmer effects" (reduce flashing & motion): no wall flicker, softer white flashes. */
   calm = false;
+  /** The holographic trial look's extras, or null in the classic look. */
+  private readonly future: FutureLook | null;
 
   /**
    * With WebGL the glow is a real blur of the glow layer; without it (or on a slow phone) the
@@ -178,6 +181,7 @@ export class WorldRenderer {
     grid: TileGrid,
     walls: readonly WallSegment[],
     renderScale: number,
+    look: Look = 'classic',
   ) {
     const add = Phaser.BlendModes.ADD;
     const exit = level.exit;
@@ -210,6 +214,7 @@ export class WorldRenderer {
     this.burst = this.glowImage(0, 0, COLORS.ringCore).setAlpha(0);
     this.entities = scene.add.graphics();
     layer.add(this.entities);
+    this.future = look === 'future' ? new FutureLook(scene, layer, tile, grid) : null;
   }
 
   private glowImage(x: number, y: number, tint: number): Phaser.GameObjects.Image {
@@ -285,6 +290,7 @@ export class WorldRenderer {
     switch (e.type) {
       case 'ping': {
         this.remember(e.pieces, now, firstPing ? 1 : 0.35 * e.charge);
+        this.future?.onPing(e.x, e.y, e.revealRadius, now);
         const speed = TUNING.pulse.ringSpeed / 1000;
         for (const f of e.features) {
           const key = `${f.kind}:${f.tx},${f.ty}`;
@@ -403,9 +409,11 @@ export class WorldRenderer {
     this.ghosts = [];
     this.flights = [];
     this.burstBorn = -Infinity;
+    this.future?.reset();
   }
 
   draw(now: number, s: DrawState): void {
+    this.future?.draw(now, s.player, s.hidden, this.calm);
     this.drawWalls(now);
     this.drawFx(now, s);
     this.drawEntities(now, s);
@@ -525,6 +533,18 @@ export class WorldRenderer {
         r.alpha,
       );
       g.lineBetween(r.ax, r.ay, r.bx, r.by);
+      this.future?.decorateWall(
+        g,
+        r.ax,
+        r.ay,
+        r.bx,
+        r.by,
+        r.alpha,
+        r.color,
+        r.wall,
+        now,
+        this.calm,
+      );
       if (r.hot > 0.3) {
         g.lineStyle(1, 0xffffff, r.hot);
         g.lineBetween(r.ax, r.ay, r.bx, r.by);
@@ -672,6 +692,7 @@ export class WorldRenderer {
       alpha,
     );
     g.strokeCircle(cx, cy, r * t);
+    this.future?.decorateRing(g, cx, cy, r * t, alpha, ring.color, now, this.calm);
     // Big pings have a second, slower ring (spec 7).
     if (ring.charge >= 0.5 || ring.first) {
       const r2 = Math.min(ring.maxRadius, age * speed * 0.6);

@@ -3,7 +3,7 @@ import { LEVELS } from '../../levels';
 import { audio } from '../../services/audio';
 import { haptics, keepScreenAwake, listenToLifecycle, soundMode } from '../../services/platform';
 import { prefs } from '../../services/prefs';
-import { campaign, completeLevel, playLevel } from '../../services/campaign';
+import { campaign, campaignOptions, completeLevel, playLevel } from '../../services/campaign';
 import { meta, recordLevel } from '../../services/meta';
 import { starsFor } from '../../services/progress/stars';
 import { shareImage } from '../../services/share';
@@ -31,6 +31,7 @@ import { Joystick } from '../input/Joystick';
 import { PulseButton } from '../input/PulseButton';
 import { StoneButton } from '../input/StoneButton';
 import { createTextures, TEX } from '../render/textures';
+import type { Look } from '../render/FutureLook';
 import { WorldRenderer, type DrawState } from '../render/WorldRenderer';
 import { Dialog, type DialogButton } from '../ui/Dialog';
 import { COMPLETE_TIMING, LevelComplete } from '../ui/LevelComplete';
@@ -67,6 +68,9 @@ type DialogKind = 'pause' | 'settings' | 'complete' | 'naming';
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** The zone a level belongs to, from its id ("z1-03-…" → 1). */
+/** Level index (0-based) that shows the trial futuristic look in the test app: level 3. */
+const FUTURE_TRIAL_LEVEL = 2;
+
 const zoneOf = (id: string): number => Number(/^z(\d+)-/.exec(id)?.[1] ?? 1);
 
 /** Words for creature sounds in subtitles. */
@@ -96,6 +100,9 @@ export class GameScene extends Phaser.Scene {
   private worldLayer!: Phaser.GameObjects.Container;
   private hudLayer!: Phaser.GameObjects.Container;
   private hudGraphics!: Phaser.GameObjects.Graphics;
+  /** The trial look's visor: corner brackets, scan lines and a slow scanning band. */
+  private visorBand: Phaser.GameObjects.Rectangle | null = null;
+  private look: Look = 'classic';
   private vignette!: Phaser.GameObjects.Image;
   private staticFx!: Phaser.GameObjects.TileSprite;
   private flash!: Phaser.GameObjects.Rectangle;
@@ -233,6 +240,12 @@ export class GameScene extends Phaser.Scene {
     hudCam.ignore(this.worldLayer);
     this.setupFilters();
 
+    // The futuristic look is on trial: the test app shows it on one level only.
+    this.look =
+      this.capture?.look ??
+      (campaignOptions.allLevelsOpen && this.levelIndex === FUTURE_TRIAL_LEVEL
+        ? 'future'
+        : 'classic');
     this.world = new WorldRenderer(
       this,
       this.worldLayer,
@@ -241,8 +254,10 @@ export class GameScene extends Phaser.Scene {
       this.sim.grid,
       this.sim.walls,
       this.rs,
+      this.look,
     );
     this.createHud(level.data.name, level.data.hint ?? '');
+    if (this.look === 'future') this.createVisor();
     this.createInput();
     this.centerCamera(true);
 
@@ -399,6 +414,35 @@ export class GameScene extends Phaser.Scene {
     const stoneX = prefs.leftHanded ? left + 158 : this.viewW - right - 158;
     this.pulse = new PulseButton(pulseX, this.viewH - bottom - 78);
     this.stoneButton = new StoneButton(stoneX, this.viewH - bottom - 62);
+  }
+
+  /** The futuristic look's visor over the screen (trial): drawn once, plus a moving band. */
+  private createVisor(): void {
+    const w = this.viewW;
+    const h = this.viewH;
+    const g = this.add.graphics();
+    // Faint scan lines across the whole view.
+    g.lineStyle(1, COLORS.cyan, 0.035);
+    for (let y = 0; y < h; y += 3) g.lineBetween(0, y, w, y);
+    // Corner brackets of a diver's visor.
+    const m = 6;
+    const l = 24;
+    g.lineStyle(2, COLORS.cyan, 0.45);
+    for (const [x, y, sx, sy] of [
+      [m, m, 1, 1],
+      [w - m, m, -1, 1],
+      [w - m, h - m, -1, -1],
+      [m, h - m, 1, -1],
+    ] as const) {
+      g.lineBetween(x, y, x + sx * l, y);
+      g.lineBetween(x, y, x, y + sy * l);
+    }
+    this.visorBand = this.add
+      .rectangle(0, -80, w, 60, COLORS.cyan, 0.035)
+      .setOrigin(0, 0)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.hudLayer.addAt(g, 0);
+    this.hudLayer.addAt(this.visorBand, 1);
   }
 
   private updatePingText(): void {
@@ -644,6 +688,10 @@ export class GameScene extends Phaser.Scene {
     this.world.calm = prefs.reduceMotion;
     this.world.draw(time, state);
     this.drawHud(time);
+    if (this.visorBand) {
+      const k = (time % 7000) / 7000;
+      this.visorBand.setY(-80 + k * (this.viewH + 160)).setVisible(!prefs.reduceMotion);
+    }
     this.complete?.update(time);
     this.updateCues(time);
     if (!this.capture) this.checkGlowCost(delta);

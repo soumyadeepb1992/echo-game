@@ -48,6 +48,8 @@ export interface CaptureConfig {
   readonly holdTicks: number;
   readonly settings: boolean;
   readonly subs: boolean;
+  /** `look=future|classic` forces a visual style (the trial look). */
+  readonly look: 'classic' | 'future' | null;
 }
 
 /** Ticks simulated per frame while fast-forwarding to the moment. */
@@ -88,6 +90,7 @@ export function readCaptureConfig(): CaptureConfig | null {
     holdTicks: Math.max(1, Math.min(6, Math.round(Number(q.get('ms') ?? 1000 / 60) / (1000 / 60)))),
     settings: q.has('settings'),
     subs: q.has('subs'),
+    look: q.get('look') === 'future' ? 'future' : q.get('look') === 'classic' ? 'classic' : null,
   };
 }
 
