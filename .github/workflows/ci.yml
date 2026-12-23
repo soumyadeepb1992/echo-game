@@ -106,6 +106,49 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  store:
+    # Google Play material from the current build (spec 13.4): 1080 × 1920 phone screenshots and a
+    # gameplay clip (MP4 + GIF), plus the committed icon and feature graphic. Pushes to main only.
+    # ffmpeg comes from the ffmpeg-static npm package (downloads from GitHub), installed unsaved.
+    name: Store screenshots and clip
+    needs: web
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: |
+          npm ci
+          npm install --no-save ffmpeg-static@5
+
+      - name: Download web build
+        uses: actions/download-artifact@v8
+        with:
+          name: echo-web
+          path: dist
+
+      - name: Screenshots and clip
+        env:
+          CAPTURE_BROWSER: chrome
+        run: |
+          node scripts/store.mjs store-out
+          cp store/icon-512.png store/feature-1024x500.png store-out/
+          ls -l store-out
+
+      - name: Upload store material
+        uses: actions/upload-artifact@v7
+        with:
+          name: echo-store
+          path: store-out
+          retention-days: 30
+
   android:
     name: Android debug APK
     needs: web

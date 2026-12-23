@@ -141,6 +141,7 @@ export abstract class UiScene extends Phaser.Scene {
         renderer: this.renderer.type === Phaser.WEBGL ? 'webgl' : 'canvas',
         walls: { pieces: 0, runs: 0 },
         now: time,
+        filming: false,
       });
       if (done) {
         captureClock.next = 0;

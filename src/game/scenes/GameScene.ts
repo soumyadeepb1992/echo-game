@@ -772,6 +772,7 @@ export class GameScene extends Phaser.Scene {
       this.captureMomentAt = this.captureFrame;
       if (c.pause) this.openPause();
       if (c.settings) this.openSettings();
+      if (c.film) captureClock.gated = true;
     }
     const done =
       this.captureMomentAt !== null && this.captureFrame - this.captureMomentAt >= c.hold;
@@ -784,6 +785,7 @@ export class GameScene extends Phaser.Scene {
       renderer: this.renderer.type === Phaser.WEBGL ? 'webgl' : 'canvas',
       walls: this.world.stats,
       now: this.now,
+      filming: captureClock.gated,
     });
     if (done) {
       captureClock.next = 0;

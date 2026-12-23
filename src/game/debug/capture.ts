@@ -15,7 +15,8 @@ import type { BotStep } from '../../sim/level';
  *   `at=status:caught` picks the moment.
  * - `hold=F` frames to play after the moment (default 0); `freeze` stops the simulation at the
  *   moment while the effects keep playing; `pause` opens the pause menu at the moment, `settings`
- *   the settings menu; `subs` shows subtitles.
+ *   the settings menu; `subs` shows subtitles; `film` waits after the moment for the script to
+ *   grant each frame (`window.__echoClock.allow`), for gameplay clips (scripts/store.mjs).
  * - The page exposes `window.__echo`; `done` turns true once the picture is ready.
  */
 export interface CaptureState {
@@ -27,6 +28,8 @@ export interface CaptureState {
   renderer: string;
   walls: { pieces: number; runs: number };
   now: number;
+  /** Film mode: the moment is reached and frames now wait for the script. */
+  filming: boolean;
 }
 
 export type CaptureMoment =
@@ -50,6 +53,8 @@ export interface CaptureConfig {
   readonly subs: boolean;
   /** `look=future|classic` forces a visual style (default: future). */
   readonly look: 'classic' | 'future' | null;
+  /** `film`: after the moment, one frame per picture the script asks for (`hold` frames). */
+  readonly film: boolean;
   /** `daily=YYYY-MM-DD` plays that day's Daily Dive instead of a level. */
   readonly daily: string | null;
 }
@@ -93,6 +98,7 @@ export function readCaptureConfig(): CaptureConfig | null {
     settings: q.has('settings'),
     subs: q.has('subs'),
     look: q.get('look') === 'future' ? 'future' : q.get('look') === 'classic' ? 'classic' : null,
+    film: q.has('film'),
     daily: /^\d{4}-\d{2}-\d{2}$/.test(q.get('daily') ?? '') ? q.get('daily') : null,
   };
 }
@@ -145,7 +151,14 @@ export function momentReached(
  * The virtual clock: main.ts feeds Phaser `next` ms per frame instead of real time, and the
  * scene sets `next` for the following frame (long frames while fast-forwarding, 0 when done).
  */
-export const captureClock = { next: 1000 / 60 };
+export const captureClock = {
+  next: 1000 / 60,
+  /** Film mode: when gated, a frame runs only while `allow` > 0 (the script grants one per picture). */
+  gated: false,
+  allow: 0,
+  /** Frames run so far (the film script waits for it to move). */
+  frames: 0,
+};
 
 type LoopCallback = (time: number, delta: number) => void;
 
@@ -165,6 +178,11 @@ export function useVirtualClock(loop: {
   const wrap =
     (real: LoopCallback): LoopCallback =>
     () => {
+      if (captureClock.gated) {
+        if (captureClock.allow <= 0) return;
+        captureClock.allow--;
+      }
+      captureClock.frames++;
       const delta = captureClock.next;
       time += delta;
       real(time, delta);
@@ -175,5 +193,7 @@ export function useVirtualClock(loop: {
 }
 
 export function publishCaptureState(state: CaptureState): void {
-  (window as unknown as { __echo?: CaptureState }).__echo = state;
+  const w = window as unknown as { __echo?: CaptureState; __echoClock?: typeof captureClock };
+  w.__echo = state;
+  w.__echoClock = captureClock;
 }

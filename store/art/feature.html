@@ -1,0 +1,209 @@
+<!doctype html>
+<!-- Google Play feature graphic, 1024 × 500 (spec 13.4), in the game's holographic look: a diver's
+     light pings a dark cave; the ring lights the walls it reaches. Rendered to
+     store/feature-1024x500.png by scripts/store-art.mjs. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #000;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="1024" height="500"></canvas>
+    <script>
+      const c = document.getElementById('c');
+      const g = c.getContext('2d');
+      const W = 1024;
+      const H = 500;
+      const CYAN = '#2de2e6';
+      const T = 40; // tile size
+      const px = 300; // diver
+      const py = 270;
+      const R = 230; // ping radius
+
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, W, H);
+
+      // Floor scan grid lit by the ping, fading towards the ring.
+      for (let x = 0; x <= W; x += T) {
+        for (let y = 0; y <= H; y += T) {
+          const d = Math.hypot(x - px, y - py);
+          if (d > R) continue;
+          const a = 0.22 * (1 - d / R) + 0.04;
+          g.strokeStyle = `rgba(45,226,230,${a})`;
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(x - 4, y);
+          g.lineTo(x + 4, y);
+          g.moveTo(x, y - 4);
+          g.lineTo(x, y + 4);
+          g.stroke();
+          g.strokeStyle = `rgba(45,226,230,${a * 0.35})`;
+          g.strokeRect(x, y, T, T);
+        }
+      }
+
+      // Cave walls (tile edges); the ones inside the ring glow, the rest stay dark.
+      const walls = [
+        [1, 2, 4, 2],
+        [4, 2, 4, 1],
+        [4, 1, 9, 1],
+        [9, 1, 9, 3],
+        [9, 3, 11, 3],
+        [11, 3, 11, 2],
+        [11, 2, 13, 2],
+        [1, 2, 1, 5],
+        [1, 5, 0, 5],
+        [0, 5, 0, 10],
+        [2, 11, 2, 9],
+        [2, 9, 5, 9],
+        [5, 9, 5, 11],
+        [5, 11, 9, 11],
+        [9, 11, 9, 9],
+        [9, 9, 11, 9],
+        [11, 9, 11, 12],
+        [3, 5, 4, 5],
+        [4, 5, 4, 6],
+        [4, 6, 3, 6],
+        [3, 6, 3, 5],
+        [10, 6, 11, 6],
+        [11, 6, 11, 7],
+        [13, 2, 13, 0],
+        [13, 5, 13, 9],
+      ];
+      for (const [ax, ay, bx, by] of walls) {
+        const steps = 12;
+        for (let i = 0; i < steps; i++) {
+          const x0 = (ax + ((bx - ax) * i) / steps) * T;
+          const y0 = (ay + ((by - ay) * i) / steps) * T;
+          const x1 = (ax + ((bx - ax) * (i + 1)) / steps) * T;
+          const y1 = (ay + ((by - ay) * (i + 1)) / steps) * T;
+          const d = Math.hypot((x0 + x1) / 2 - px, (y0 + y1) / 2 - py);
+          const lit = Math.max(0, 1 - d / (R + 20));
+          if (lit <= 0) continue;
+          g.shadowColor = CYAN;
+          g.shadowBlur = 18 * lit;
+          g.strokeStyle = `rgba(45,226,230,${0.25 + 0.75 * lit})`;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.moveTo(x0, y0);
+          g.lineTo(x1, y1);
+          g.stroke();
+        }
+      }
+      g.shadowBlur = 0;
+
+      // Ping rings: the bright front, a segmented edge and a faint magenta ghost.
+      g.shadowColor = CYAN;
+      g.shadowBlur = 24;
+      g.strokeStyle = 'rgba(160,250,255,0.95)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(px, py, R, 0, Math.PI * 2);
+      g.stroke();
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgba(45,226,230,0.55)';
+      g.lineWidth = 2;
+      for (let i = 0; i < 40; i += 2) {
+        const a = (i / 40) * Math.PI * 2 + 0.2;
+        g.beginPath();
+        g.arc(px, py, R + 9, a, a + Math.PI / 20);
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(255,79,216,0.35)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(px, py, R - 7, 0, Math.PI * 2);
+      g.stroke();
+      for (const [r, a] of [
+        [R * 0.55, 0.28],
+        [R * 0.3, 0.18],
+      ]) {
+        g.strokeStyle = `rgba(45,226,230,${a})`;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(px, py, r, 0, Math.PI * 2);
+        g.stroke();
+      }
+
+      // A Listener's red outline at the edge of the ring.
+      g.shadowColor = '#ff3b5c';
+      g.shadowBlur = 20;
+      g.strokeStyle = 'rgba(255,59,92,0.85)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(470, 395, 13, 0, Math.PI * 2);
+      g.stroke();
+      g.shadowBlur = 0;
+
+      // The diver: warm light, hexagon reticle.
+      const warm = g.createRadialGradient(px, py, 0, px, py, 70);
+      warm.addColorStop(0, 'rgba(255,196,107,0.55)');
+      warm.addColorStop(1, 'rgba(255,196,107,0)');
+      g.fillStyle = warm;
+      g.fillRect(px - 70, py - 70, 140, 140);
+      g.fillStyle = '#ffe3b0';
+      g.shadowColor = '#ffc46b';
+      g.shadowBlur = 30;
+      g.beginPath();
+      g.arc(px, py, 11, 0, Math.PI * 2);
+      g.fill();
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgba(45,226,230,0.75)';
+      g.lineWidth = 2;
+      g.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        const x = px + Math.cos(a) * 26;
+        const y = py + Math.sin(a) * 26;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+
+      // Darken the right side for the title.
+      const fade = g.createLinearGradient(560, 0, 760, 0);
+      fade.addColorStop(0, 'rgba(0,0,0,0)');
+      fade.addColorStop(1, 'rgba(0,0,0,0.92)');
+      g.fillStyle = fade;
+      g.fillRect(560, 0, W - 560, H);
+
+      // Title.
+      const font = '"Segoe UI Light", "Segoe UI", system-ui, Roboto, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `300 104px ${font}`;
+      g.fillStyle = '#e8fbfc';
+      g.shadowColor = CYAN;
+      g.shadowBlur = 26;
+      const title = 'ECHO';
+      const spacing = 26;
+      const widths = [...title].map((ch) => g.measureText(ch).width);
+      const total = widths.reduce((s, w) => s + w, 0) + spacing * (title.length - 1);
+      let x = 800 - total / 2;
+      [...title].forEach((ch, i) => {
+        g.fillText(ch, x + widths[i] / 2, 222);
+        x += widths[i] + spacing;
+      });
+      g.shadowBlur = 0;
+      g.font = `400 30px ${font}`;
+      g.fillStyle = 'rgba(190,240,242,0.85)';
+      g.fillText('See with sound.', 800, 318);
+      g.strokeStyle = 'rgba(45,226,230,0.5)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(700, 278);
+      g.lineTo(900, 278);
+      g.stroke();
+      document.title = 'ready';
+    </script>
+  </body>
+</html>
