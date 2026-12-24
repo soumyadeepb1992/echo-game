@@ -35,6 +35,10 @@ The milestones below list everything in detail.
   data safety / content rating answers (`store/listing.md`), and a step-by-step release guide in
   the README.
 - The screenshots job may now take 40 minutes (more shots).
+- **Android Auto Backup** keeps your progress and settings: explicit backup rules include exactly
+  the game's save file (the Capacitor Preferences file `CapacitorStorage.xml`) in the phone's
+  Google account backup and in phone-to-phone transfers, so reinstalling or moving to a new phone
+  keeps your stars, unlocked levels, streak, name and settings. The privacy policy explains it.
 
 ### Milestone 7b: Daily Dive
 

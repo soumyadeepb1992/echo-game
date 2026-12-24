@@ -62,9 +62,14 @@ artifact to YouTube (unlisted is fine) and paste its link.
 **Data safety:**
 
 - Does your app collect or share any of the required user data types? **No.**
-- Progress, settings and the chosen name are stored only on the device and never sent anywhere
-  (on-device data is not "collected" in Play's sense). Sharing a result card uses Android's share
-  sheet, started by the user.
+- Progress, settings and the chosen name are stored on the device and never sent to the developer
+  or any server: no personal data is collected or shared. Sharing a result card uses Android's
+  share sheet, started by the user.
+- **Android Auto Backup** is on, limited to the one save file (`CapacitorStorage.xml`: progress,
+  settings, chosen name). Android puts it in the player's own Google account backup and restores
+  it on reinstall or a new phone; the developer never receives it. The privacy policy says so.
+  If the Console's data safety help asks about backups, this is Android's system backup, not a
+  transfer to the developer.
 - Phase 2 (accounts, milestone 9) will change this: email address and username for the account,
   cloud-saved progress. Update this form and `PRIVACY.md` before that release.
 

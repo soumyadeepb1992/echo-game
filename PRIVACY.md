@@ -14,9 +14,17 @@ The game saves these on your device only, so you can continue where you left off
 - your settings (sound, music, vibration, text size, calmer effects, left-handed controls and
   similar).
 
-None of this leaves your phone. There are no accounts, no ads, no analytics, no tracking and no
-in-app purchases. Uninstalling the game, or clearing its storage in Android's settings, deletes
-all of it.
+The game never sends any of this to the developer or to anyone else. There are no accounts, no
+ads, no analytics, no tracking and no in-app purchases.
+
+**Android backup.** If backup is switched on in your phone's settings, Android includes this saved
+game (and nothing else from the game) in your phone's own backup to **your** Google account, so
+your progress comes back when you reinstall the game or move to a new phone. That backup is made
+and stored by Android and Google under your account; the developer cannot see or access it. You
+can turn it off in Android's settings (System → Backup).
+
+Uninstalling the game, or clearing its storage in Android's settings, deletes the saved game from
+the phone.
 
 ## Sharing a result card
 
