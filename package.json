@@ -1,6 +1,6 @@
 {
   "name": "echo-game",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Echo: a stealth sonar game for Android. See docs/GAME_SPEC.md.",
   "type": "module",

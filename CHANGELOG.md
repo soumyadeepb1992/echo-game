@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+The first release of **Echo: See With Sound**: escape pitch-dark caves by sound.
+
+- 15 levels in three zones (the Caves, the Sunken Station, the Hollow), unlocked one by one.
+- Daily Dive: a new cave every day, the same for every player, with a streak.
+- Four kinds of creatures that hunt by ear; sneaking, stones, levers, keys, alcoves, rising water,
+  crystal walls.
+- Holographic sonar look, music and sound made for headphones (with sound arrows and subtitles for
+  phone speakers), haptics, calmer effects, bigger text, left-handed controls.
+- Stars, your name, and a result card you can share. No ads, no accounts, no data collected.
+
+The milestones below list everything in detail.
+
 ### Milestone 8: release pipeline and store material
 
 - `release.yml`: a `vX.Y.Z` tag pushed by the owner builds the **signed APK and AAB** (versionName
