@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto Backup up to Android 11 (android:fullBackupContent). The game keeps all progress
+     and settings in Capacitor Preferences, i.e. the SharedPreferences file CapacitorStorage.xml:
+     back up exactly that file (to the player's own Google account backup) and nothing else. -->
+<full-backup-content>
+    <include domain="sharedpref" path="CapacitorStorage.xml" />
+</full-backup-content>
